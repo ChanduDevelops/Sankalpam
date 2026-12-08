@@ -66,6 +66,7 @@ class TodoRepository private constructor(private val appContext: Context) {
         val clean = title.trim()
         if (clean.isEmpty()) return
         rollover()
+        val now = System.currentTimeMillis()
         val todo = Todo(
             id = (_todos.value.maxOfOrNull { it.id } ?: 0L) + 1,
             title = clean,
@@ -73,6 +74,8 @@ class TodoRepository private constructor(private val appContext: Context) {
             type = type,
             isNote = isNote,
             cycleKey = Cycle.keyFor(type),
+            createdAt = now,
+            updatedAt = now,
             reminderTime = reminderTime,
         )
         commit(_todos.value + todo)
@@ -82,11 +85,12 @@ class TodoRepository private constructor(private val appContext: Context) {
     }
 
     fun update(todo: Todo) {
-        commit(_todos.value.map { if (it.id == todo.id) todo else it })
-        if (todo.reminderTime != null && !todo.done) {
-            Scheduler.scheduleGeneralReminder(appContext, todo)
+        val updated = todo.copy(updatedAt = System.currentTimeMillis())
+        commit(_todos.value.map { if (it.id == updated.id) updated else it })
+        if (updated.reminderTime != null && !updated.done) {
+            Scheduler.scheduleGeneralReminder(appContext, updated)
         } else {
-            Scheduler.cancelGeneralReminder(appContext, todo.id)
+            Scheduler.cancelGeneralReminder(appContext, updated.id)
         }
     }
 
@@ -158,20 +162,25 @@ private fun Todo.toJson(): JSONObject = JSONObject().apply {
     put("cycleKey", cycleKey)
     put("carried", carried)
     put("createdAt", createdAt)
+    put("updatedAt", updatedAt)
     put("doneAt", doneAt ?: JSONObject.NULL)
     put("reminderTime", reminderTime ?: JSONObject.NULL)
 }
 
-private fun JSONObject.toTodo(): Todo = Todo(
-    id = getLong("id"),
-    title = getString("title"),
-    details = optString("details", ""),
-    type = runCatching { TodoType.valueOf(getString("type")) }.getOrDefault(TodoType.REGULAR),
-    done = optBoolean("done", false),
-    isNote = optBoolean("isNote", false),
-    cycleKey = optString("cycleKey", ""),
-    carried = optInt("carried", 0),
-    createdAt = optLong("createdAt", 0L),
-    doneAt = if (isNull("doneAt")) null else getLong("doneAt"),
-    reminderTime = if (isNull("reminderTime")) null else getLong("reminderTime"),
-)
+private fun JSONObject.toTodo(): Todo {
+    val created = optLong("createdAt", 0L)
+    return Todo(
+        id = getLong("id"),
+        title = getString("title"),
+        details = optString("details", ""),
+        type = runCatching { TodoType.valueOf(getString("type")) }.getOrDefault(TodoType.REGULAR),
+        done = optBoolean("done", false),
+        isNote = optBoolean("isNote", false),
+        cycleKey = optString("cycleKey", ""),
+        carried = optInt("carried", 0),
+        createdAt = created,
+        updatedAt = optLong("updatedAt", created),
+        doneAt = if (isNull("doneAt")) null else getLong("doneAt"),
+        reminderTime = if (isNull("reminderTime")) null else getLong("reminderTime"),
+    )
+}

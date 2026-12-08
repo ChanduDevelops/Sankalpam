@@ -10,14 +10,33 @@ enum class TodoType { GENERAL, WEEKLY, MONTHLY, REGULAR }
 
 enum class AppTheme { SYSTEM, LIGHT, DARK, AMOLED }
 
+enum class LiveIndicatorStyle(val label: String) {
+    RING("Camera Ring"),
+    BAR("Progress Bar"),
+}
+enum class NoteViewStyle(val label: String) {
+    GRID("Grid"),
+    LIST("List"),
+    WATERFALL("Waterfall"),
+}
+enum class RingColorMode(val label: String) {
+    AUTO("Auto"),
+    BLACK("Black"),
+    WHITE("White"),
+    ACCENT("Accent"),
+}
+
 enum class AccentColor(val colorValue: Long, val label: String) {
-    BLUE(0xFF005AC1, "Blue"),
+    BLUE(0xFF4C8DF6, "Blue"),
+    GOLD(0xFFF5B841, "Gold"),
+    MINT(0xFF82C985, "Mint"),
+    CORAL(0xFFF28476, "Coral"),
+    LAVENDER(0xFFC58AF9, "Lavender"),
+
     PURPLE(0xFF6750A4, "Purple"),
     RED(0xFFB3261E, "Red"),
     ORANGE(0xFF984803, "Orange"),
     PINK(0xFF8D156D, "Pink"),
-
-    // New additions
     CYAN(0xFF00687A, "Cyan"),
     INDIGO(0xFF4355B9, "Indigo"),
     ROSE(0xFF9A254C, "Rose"),
@@ -38,10 +57,11 @@ data class Todo(
     val cycleKey: String = "",
     /** How many cycles this item has been carried over unfinished. */
     val carried: Int = 0,
-    val createdAt: Long = System.currentTimeMillis(),
-    val doneAt: Long? = null,
     /** Epoch timestamp in milliseconds for reminder time (General reminders, Notes to-dos). */
     val reminderTime: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = createdAt,
+    val doneAt: Long? = null,
 )
 
 data class TimerItem(

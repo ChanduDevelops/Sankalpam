@@ -2,6 +2,19 @@
 
 package com.personal.sankalpam
 
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.text.font.FontWeight
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Slider
@@ -45,6 +58,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -91,7 +105,11 @@ fun SettingsScreen(onBack: () -> Unit) {
 
     var currentAccent by remember { mutableStateOf(Prefs.getAccent(ctx)) }
     var pickingAccent by remember { mutableStateOf(false) }
-    
+
+    var quickAddEnabled by remember { mutableStateOf(Prefs.isTimerQuickAddEnabled(ctx)) }
+    var quickAddText by remember { mutableStateOf(Prefs.getTimerQuickAddValue(ctx).toString()) }
+    var quickAddIsHours by remember { mutableStateOf(Prefs.isTimerQuickAddHours(ctx)) }
+
     var showLivePillSettings by remember { mutableStateOf(false) }
     BackHandler(enabled = showLivePillSettings) { showLivePillSettings = false }
 
@@ -138,169 +156,392 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            SettingsGroup("Appearance") {
-                ListItem(
-                    headlineContent = { Text("App Theme") },
-                    supportingContent = {
-                        val label = when (currentTheme) {
-                            AppTheme.SYSTEM -> "System default"
-                            AppTheme.LIGHT -> "Light"
-                            AppTheme.DARK -> "Dark"
-                            AppTheme.AMOLED -> "AMOLED"
+            topBar = {
+                TopAppBar(
+                    title = { Text("Settings") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                         }
-                        Text(label)
                     },
-                    leadingContent = {
-                        Icon(
-                            Icons.Outlined.Palette,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    modifier = Modifier.clickable { pickingTheme = true },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
-
-                // Accent color selector allows changing text/UI tint color across Light/Dark/AMOLED themes
-                ListItem(
-                    headlineContent = { Text("Accent Color") },
-                    supportingContent = { Text(currentAccent.label) },
-                    trailingContent = {
-                        Box(
+            },
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                SettingsGroup("APPEARANCE") {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text("Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                        Row(
                             modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(Color(currentAccent.colorValue))
-                        )
-                    },
-                    modifier = Modifier.clickable { pickingAccent = true },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-
-            // Sounds & Tones: 1. Ringtone (for timers), 2. Notification tone (for reminders)
-            SettingsGroup("Sounds & Tones") {
-                ListItem(
-                    headlineContent = { Text("Timer ringtone") },
-                    supportingContent = { Text(timerRingtoneTitle) },
-                    leadingContent = {
-                        Icon(
-                            Icons.Outlined.MusicNote,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    modifier = Modifier.clickable {
-                        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                            putExtra(
-                                RingtoneManager.EXTRA_RINGTONE_TYPE,
-                                RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_RINGTONE
-                            )
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Select Timer Ringtone")
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Prefs.getTimerRingtoneUri(ctx))
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        ) {
+                            listOf(
+                                AppTheme.SYSTEM to "Auto",
+                                AppTheme.AMOLED to "AMOLED",
+                                AppTheme.DARK to "Dark",
+                                AppTheme.LIGHT to "Light",
+                            ).forEach { (theme, label) ->
+                                val selected = currentTheme == theme
+                                Surface(
+                                    onClick = {
+                                        Prefs.setTheme(ctx, theme)
+                                        currentTheme = theme
+                                        if (ctx is MainActivity) ctx.recreate()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(50),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                ) {
+                                    Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        timerRingtoneLauncher.launch(intent)
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
 
-                ListItem(
-                    headlineContent = { Text("Notification tone") },
-                    supportingContent = { Text(notifToneTitle) },
-                    leadingContent = {
-                        Icon(
-                            Icons.Outlined.NotificationsActive,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    modifier = Modifier.clickable {
-                        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Select Notification Tone")
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Prefs.getNotificationToneUri(ctx))
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                        Text("Accent color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AccentColor.entries.take(6).forEach { accent ->
+                                val isSelected = currentAccent == accent
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .then(
+                                            if (isSelected) Modifier.border(2.dp, Color.White, CircleShape).padding(3.dp)
+                                            else Modifier
+                                        )
+                                        .clip(CircleShape)
+                                        .background(Color(accent.colorValue))
+                                        .clickable {
+                                            Prefs.setAccent(ctx, accent)
+                                            currentAccent = accent
+                                            if (ctx is MainActivity) ctx.recreate()
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (isSelected) {
+                                        Icon(
+                                            Icons.Rounded.Check,
+                                            contentDescription = "Selected",
+                                            tint = Color(0xFF0B1F3A),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.weight(1f))
+
+                            // '>' button to open full accent color popup
+                            Surface(
+                                onClick = { pickingAccent = true },
+                                modifier = Modifier.size(40.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = "All accent colors",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
-                        notifToneLauncher.launch(intent)
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-
-            SettingsGroup("Weekly Reminders") {
-                ReminderKind.values().filter { it.type == TodoType.WEEKLY }.forEach { kind ->
-                    val dayName = weeklyDays.getValue(kind).name.lowercase().replaceFirstChar { it.titlecase() }
-                    val hint = "Every $dayName" + (if (kind.isFinal) ", only if something is left" else "")
-                    TimeRow(kind, times.getValue(kind), hint, onPickTime = { pickingTime = kind }, onPickDay = { pickingDay = kind })
-                }
-            }
-
-            SettingsGroup("Monthly Reminders") {
-                ReminderKind.values().filter { it.type == TodoType.MONTHLY }.forEach { kind ->
-                    val daysFromEnd = monthlyDays.getValue(kind)
-                    val dayText = if (daysFromEnd == 0L) "Last day of the month" else if (daysFromEnd == 1L) "Second-to-last day of the month" else "${daysFromEnd} days before end of month"
-                    val hint = dayText + (if (kind.isFinal) ", only if something is left" else "")
-                    TimeRow(kind, times.getValue(kind), hint, onPickTime = { pickingTime = kind }, onPickDay = { pickingDay = kind })
-                }
-            }
-
-            SettingsGroup("Live Pill (Dynamic Island)") {
-                ListItem(
-                    headlineContent = { Text("Live pill position & size") },
-                    supportingContent = { Text("Adjust width, height, and X/Y offset around camera") },
-                    leadingContent = { Icon(Icons.Outlined.Tune, contentDescription = null) },
-                    modifier = Modifier.clickable { showLivePillSettings = true },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-
-            SettingsGroup("Making sure reminders arrive") {
-                Text(
-                    "Some phones stop background apps to save battery. If a reminder doesn't show up, " +
-                        "allow background activity and set this app's battery use to Unrestricted.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                )
-                Column(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { Notifier.show(ctx, ReminderKind.WEEKLY_REVIEW, force = true) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Send a test notification") }
-                    OutlinedButton(onClick = { openNotificationSettings(ctx) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Notification settings")
                     }
-                    OutlinedButton(onClick = { allowBackground(ctx) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Allow background activity")
+                }
+
+                // Sounds & Tones: 1. Ringtone (for timers), 2. Notification tone (for reminders)
+                SettingsGroup("Sounds & Tones") {
+                    ListItem(
+                        headlineContent = { Text("Timer ringtone") },
+                        supportingContent = { Text(timerRingtoneTitle) },
+                        leadingContent = {
+                            Icon(
+                                Icons.Outlined.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        trailingContent = {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                putExtra(
+                                    RingtoneManager.EXTRA_RINGTONE_TYPE,
+                                    RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_RINGTONE
+                                )
+                                putExtra(
+                                    RingtoneManager.EXTRA_RINGTONE_TITLE,
+                                    "Select Timer Ringtone"
+                                )
+                                putExtra(
+                                    RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
+                                    Prefs.getTimerRingtoneUri(ctx)
+                                )
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                            }
+                            timerRingtoneLauncher.launch(intent)
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+
+                    ListItem(
+                        headlineContent = { Text("Notification tone") },
+                        supportingContent = { Text(notifToneTitle) },
+                        leadingContent = {
+                            Icon(
+                                Icons.Outlined.NotificationsActive,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                putExtra(
+                                    RingtoneManager.EXTRA_RINGTONE_TYPE,
+                                    RingtoneManager.TYPE_NOTIFICATION
+                                )
+                                putExtra(
+                                    RingtoneManager.EXTRA_RINGTONE_TITLE,
+                                    "Select Notification Tone"
+                                )
+                                putExtra(
+                                    RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
+                                    Prefs.getNotificationToneUri(ctx)
+                                )
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                            }
+                            notifToneLauncher.launch(intent)
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                }
+
+                SettingsGroup("Weekly Reminders") {
+                    ReminderKind.values().filter { it.type == TodoType.WEEKLY }.forEach { kind ->
+                        val dayName = weeklyDays.getValue(kind).name.lowercase()
+                            .replaceFirstChar { it.titlecase() }
+                        val hint =
+                            "Every $dayName" + (if (kind.isFinal) ", only if something is left" else "")
+                        TimeRow(
+                            kind,
+                            times.getValue(kind),
+                            hint,
+                            onPickTime = { pickingTime = kind },
+                            onPickDay = { pickingDay = kind })
+                    }
+                }
+
+                SettingsGroup("Monthly Reminders") {
+                    ReminderKind.values().filter { it.type == TodoType.MONTHLY }.forEach { kind ->
+                        val daysFromEnd = monthlyDays.getValue(kind)
+                        val dayText =
+                            if (daysFromEnd == 0L) "Last day of the month" else if (daysFromEnd == 1L) "Second-to-last day of the month" else "${daysFromEnd} days before end of month"
+                        val hint =
+                            dayText + (if (kind.isFinal) ", only if something is left" else "")
+                        TimeRow(
+                            kind,
+                            times.getValue(kind),
+                            hint,
+                            onPickTime = { pickingTime = kind },
+                            onPickDay = { pickingDay = kind })
+                    }
+                }
+
+                SettingsGroup("TIMERS") {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            val previewLabel = "+${quickAddText.toIntOrNull()?.coerceAtLeast(1) ?: 1} ${if (quickAddIsHours) "hr" else "min"}"
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text("Notification quick-add", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    if (quickAddEnabled) {
+                                        "Show $previewLabel button in timer notifications"
+                                    } else {
+                                        "Quick-add button hidden in timer notifications"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = quickAddEnabled,
+                                onCheckedChange = { enabled ->
+                                    quickAddEnabled = enabled
+                                    Prefs.setTimerQuickAddEnabled(ctx, enabled)
+                                    TimerNotificationManager.updateRunningNotification(
+                                        ctx,
+                                        TimerManager.get(ctx).timers.value
+                                    )
+                                },
+                            )
+                        }
+
+                        if (quickAddEnabled) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                OutlinedTextField(
+                                    value = quickAddText,
+                                    onValueChange = { input ->
+                                        val digits = input.filter { it.isDigit() }.take(3)
+                                        quickAddText = digits
+                                        val parsed = digits.toIntOrNull()
+                                        if (parsed != null && parsed >= 1) {
+                                            Prefs.setTimerQuickAdd(ctx, parsed, quickAddIsHours)
+                                            TimerNotificationManager.updateRunningNotification(
+                                                ctx,
+                                                TimerManager.get(ctx).timers.value
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    placeholder = { Text("Amount") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                )
+
+                                FilterChip(
+                                    selected = !quickAddIsHours,
+                                    onClick = {
+                                        quickAddIsHours = false
+                                        val parsed = quickAddText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                                        Prefs.setTimerQuickAdd(ctx, parsed, false)
+                                        TimerNotificationManager.updateRunningNotification(
+                                            ctx,
+                                            TimerManager.get(ctx).timers.value
+                                        )
+                                    },
+                                    modifier = Modifier.height(56.dp),
+                                    label = { Text("min") },
+                                )
+
+                                FilterChip(
+                                    selected = quickAddIsHours,
+                                    onClick = {
+                                        quickAddIsHours = true
+                                        val parsed = quickAddText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                                        Prefs.setTimerQuickAdd(ctx, parsed, true)
+                                        TimerNotificationManager.updateRunningNotification(
+                                            ctx,
+                                            TimerManager.get(ctx).timers.value
+                                        )
+                                    },
+                                    modifier = Modifier.height(56.dp),
+                                    label = { Text("hr") },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsGroup("Live Pill (Dynamic Island)") {
+                    ListItem(
+                        headlineContent = { Text("Live pill position & size") },
+                        supportingContent = { Text("Adjust width, height, and X/Y offset around camera") },
+                        leadingContent = { Icon(Icons.Outlined.Tune, contentDescription = null) },
+                        modifier = Modifier.clickable { showLivePillSettings = true },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                }
+
+                SettingsGroup("Delivery") {
+                    Column(
+                        Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Outlined.WarningAmber,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "Make sure reminders arrive",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    "Some phones stop background apps to save battery. Allow background activity and set battery to Unrestricted.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = { allowBackground(ctx) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(50),
+                        ) { Text("Allow background activity") }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            TextButton(onClick = {
+                                Notifier.show(
+                                    ctx,
+                                    ReminderKind.WEEKLY_REVIEW,
+                                    force = true
+                                )
+                            }) {
+                                Text("Send a test")
+                            }
+                            TextButton(onClick = { openNotificationSettings(ctx) }) {
+                                Text("Notification settings")
+                            }
+                        }
                     }
                 }
             }
         }
-    }
 
     if (pickingTheme) {
         ThemeDialog(
@@ -582,6 +823,11 @@ private fun allowBackground(ctx: Context) {
 @Composable
 fun LivePillSettingsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
+
+    var style by remember { mutableStateOf(Prefs.getLiveIndicatorStyle(ctx)) }
+    var barWidthPercent by remember { mutableStateOf(Prefs.getBarWidthPercent(ctx)) }
+    var barHeightDp by remember { mutableStateOf(Prefs.getBarHeightDp(ctx)) }
+
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var hasOverlayPerm by remember { mutableStateOf(Settings.canDrawOverlays(ctx)) }
@@ -589,8 +835,11 @@ fun LivePillSettingsScreen(onBack: () -> Unit) {
     var preview by remember { mutableStateOf(Prefs.isLivePillPreview(ctx)) }
     var widthDp by remember { mutableStateOf(Prefs.getPillWidthDp(ctx)) }
     var heightDp by remember { mutableStateOf(Prefs.getPillHeightDp(ctx)) }
+    var ringSizeDp by remember { mutableStateOf(Prefs.getRingSizeDp(ctx)) }
+    var strokeDp by remember { mutableStateOf(Prefs.getRingStrokeDp(ctx)) }
     var offsetX by remember { mutableStateOf(Prefs.getPillOffsetX(ctx)) }
     var offsetY by remember { mutableStateOf(Prefs.getPillOffsetY(ctx)) }
+    var colorMode by remember { mutableStateOf(Prefs.getRingColorMode(ctx)) }
 
     // Re-check overlay permission when returning from Android Settings
     DisposableEffect(lifecycleOwner) {
@@ -687,69 +936,270 @@ fun LivePillSettingsScreen(onBack: () -> Unit) {
                 )
             }
 
-            SettingsGroup("Size & Camera Cutout Offset") {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+            SettingsGroup("Style") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(30))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text("Width: ${widthDp.toInt()} dp", style = MaterialTheme.typography.labelLarge)
-                    Slider(
-                        value = widthDp,
-                        onValueChange = {
-                            widthDp = it
-                            Prefs.setPillWidthDp(ctx, it)
-                            TimerOverlayService.sync(ctx)
-                        },
-                        valueRange = 110f..320f,
-                    )
-
-                    Text("Height: ${heightDp.toInt()} dp", style = MaterialTheme.typography.labelLarge)
-                    Slider(
-                        value = heightDp,
-                        onValueChange = {
-                            heightDp = it
-                            Prefs.setPillHeightDp(ctx, it)
-                            TimerOverlayService.sync(ctx)
-                        },
-                        valueRange = 24f..64f,
-                    )
-
-                    Text("X Offset (Horizontal): ${offsetX.toInt()} dp", style = MaterialTheme.typography.labelLarge)
-                    Slider(
-                        value = offsetX,
-                        onValueChange = {
-                            offsetX = it
-                            Prefs.setPillOffsetX(ctx, it)
-                            TimerOverlayService.sync(ctx)
-                        },
-                        valueRange = -150f..150f,
-                    )
-
-                    Text("Y Offset (Vertical): ${offsetY.toInt()} dp", style = MaterialTheme.typography.labelLarge)
-                    Slider(
-                        value = offsetY,
-                        onValueChange = {
-                            offsetY = it
-                            Prefs.setPillOffsetY(ctx, it)
-                            TimerOverlayService.sync(ctx)
-                        },
-                        valueRange = -20f..120f,
-                    )
-
-                    OutlinedButton(
-                        onClick = {
-                            widthDp = 128f; heightDp = 29f; offsetX = 0f; offsetY = 10f
-                            Prefs.setPillWidthDp(ctx, 128f)
-                            Prefs.setPillHeightDp(ctx, 28f)
-                            Prefs.setPillOffsetX(ctx, 0f)
-                            Prefs.setPillOffsetY(ctx, 10f)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Reset to Default")
+                    LiveIndicatorStyle.entries.forEach { option ->
+                        val selected = style == option
+                        Surface(
+                            onClick = {
+                                style = option
+                                Prefs.setLiveIndicatorStyle(ctx, option)
+                                TimerOverlayService.sync(ctx)
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        ) {
+                            Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    option.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }
+
+            SettingsGroup("Color") {
+                val currentAccent = remember { Prefs.getAccent(ctx) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RingColorMode.entries.forEach { mode ->
+                        val selected = colorMode == mode
+                        Surface(
+                            onClick = {
+                                colorMode = mode
+                                Prefs.setRingColorMode(ctx, mode)
+                                TimerOverlayService.sync(ctx)
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                            border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (mode != RingColorMode.AUTO) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(11.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when (mode) {
+                                                    RingColorMode.BLACK -> Color.Black
+                                                    RingColorMode.WHITE -> Color.White
+                                                    RingColorMode.ACCENT -> Color(currentAccent.colorValue)
+                                                    RingColorMode.AUTO -> Color.Transparent
+                                                }
+                                            )
+                                            .border(
+                                                1.dp,
+                                                if (mode == RingColorMode.BLACK) Color.White.copy(alpha = 0.45f)
+                                                else Color.Black.copy(alpha = 0.25f),
+                                                CircleShape
+                                            )
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                }
+                                Text(
+                                    mode.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (style == LiveIndicatorStyle.RING) {
+                SettingsGroup("Size & Camera Cutout Offset (1:1 Circle)") {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            "Circle Size (W & H 1:1): ${ringSizeDp.toInt()} dp",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+
+                        StepperSlider(
+                            value = ringSizeDp,
+                            valueRange = 20f..80f,
+                            step = 1f,
+                            onValueChange = {
+                                ringSizeDp = it
+                                Prefs.setRingSizeDp(ctx, it)
+                                TimerOverlayService.sync(ctx)
+                            },
+                        )
+
+                        Text(
+                            "Ring Thickness: ${"%.1f".format(strokeDp)} dp",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+
+                        StepperSlider(
+                            value = strokeDp,
+                            valueRange = 2f..8f,
+                            step = 0.5f,
+                            onValueChange = {
+                                strokeDp = it
+                                Prefs.setRingStrokeDp(ctx, it)
+                                TimerOverlayService.sync(ctx)
+                            },
+                        )
+
+                        Text(
+                            "X Offset (Horizontal): ${offsetX.toInt()} dp",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+
+                        StepperSlider(
+                            value = offsetX,
+                            valueRange = -150f..150f,
+                            step = 1f,
+                            onValueChange = {
+                                offsetX = it
+                                Prefs.setPillOffsetX(ctx, it)
+                                TimerOverlayService.sync(ctx)
+                            },
+                        )
+
+                        Text(
+                            "Y Offset (Vertical): ${offsetY.toInt()} dp",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+
+                        StepperSlider(
+                            value = offsetY,
+                            valueRange = -20f..120f,
+                            step = 1f,
+                            onValueChange = {
+                                offsetY = it
+                                Prefs.setPillOffsetY(ctx, it)
+                                TimerOverlayService.sync(ctx)
+                            },
+                        )
+
+                        OutlinedButton(
+                            onClick = {
+                                ringSizeDp = 36f; strokeDp = 3.5f; offsetX = 0f; offsetY = 10f
+                                colorMode = RingColorMode.AUTO
+                                Prefs.setRingSizeDp(ctx, 36f)
+                                Prefs.setRingStrokeDp(ctx, 3.5f)
+                                Prefs.setPillOffsetX(ctx, 0f)
+                                Prefs.setPillOffsetY(ctx, 10f)
+                                Prefs.setRingColorMode(ctx, RingColorMode.AUTO)
+                                TimerOverlayService.sync(ctx)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Reset to Default")
+                        }
+                    }
+                }
+            } else {
+                SettingsGroup("Progress Bar Size") {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Bar Width: ${barWidthPercent.toInt()}%", style = MaterialTheme.typography.labelLarge)
+
+                        StepperSlider(
+                            value = barWidthPercent,
+                            valueRange = 20f..100f,
+                            step = 1f,
+                            onValueChange = {
+                                barWidthPercent = it
+                                Prefs.setBarWidthPercent(ctx, it)
+                                TimerOverlayService.sync(ctx)
+                            },
+                        )
+
+                        Text("Bar Height: ${"%.1f".format(barHeightDp)} dp", style = MaterialTheme.typography.labelLarge)
+
+                        StepperSlider(
+                            value = barHeightDp,
+                            valueRange = 2f..12f,
+                            step = 0.5f,
+                            onValueChange = {
+                                barHeightDp = it
+                                Prefs.setBarHeightDp(ctx, it)
+                                TimerOverlayService.sync(ctx)
+                            },
+                        )
+
+                        OutlinedButton(
+                            onClick = {
+                                barWidthPercent = 100f; barHeightDp = 4f
+                                colorMode = RingColorMode.AUTO
+                                Prefs.setBarWidthPercent(ctx, 100f)
+                                Prefs.setBarHeightDp(ctx, 4f)
+                                Prefs.setRingColorMode(ctx, RingColorMode.AUTO)
+                                TimerOverlayService.sync(ctx)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Reset to Default")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepperSlider(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    step: Float,
+    onValueChange: (Float) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilledTonalIconButton(
+            onClick = { onValueChange((value - step).coerceIn(valueRange.start, valueRange.endInclusive)) },
+            modifier = Modifier.size(34.dp),
+        ) {
+            Icon(Icons.Rounded.Remove, contentDescription = "Decrease", modifier = Modifier.size(18.dp))
+        }
+
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            modifier = Modifier.weight(1f),
+        )
+
+        FilledTonalIconButton(
+            onClick = { onValueChange((value + step).coerceIn(valueRange.start, valueRange.endInclusive)) },
+            modifier = Modifier.size(34.dp),
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = "Increase", modifier = Modifier.size(18.dp))
         }
     }
 }

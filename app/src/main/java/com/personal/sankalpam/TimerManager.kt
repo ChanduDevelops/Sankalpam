@@ -111,6 +111,28 @@ class TimerManager private constructor(private val appContext: Context) {
         }
     }
 
+    fun addMinutes(id: Long, minutes: Int) {
+        if (minutes <= 0) return
+        val extraSeconds = minutes * 60L
+        val now = System.currentTimeMillis()
+        val next = _timers.value.map {
+            if (it.id == id && it.isRunning) {
+                val newEnd = it.endTimestamp + (extraSeconds * 1000L)
+                val newRemaining = maxOf(0L, (newEnd - now + 999) / 1000)
+                val updated = it.copy(
+                    totalDurationSeconds = it.totalDurationSeconds + extraSeconds,
+                    remainingSeconds = newRemaining,
+                    endTimestamp = newEnd
+                )
+                scheduleExactAlarm(updated)
+                updated
+            } else it
+        }
+        _timers.value = next
+        commit(next)
+        TimerNotificationManager.updateRunningNotification(appContext, next)
+    }
+
     private fun startTickerIfNeeded() {
         val hasRunning = _timers.value.any { it.isRunning }
         if (!hasRunning) {

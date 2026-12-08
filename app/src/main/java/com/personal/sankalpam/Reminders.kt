@@ -57,15 +57,18 @@ object Prefs {
     fun getPillWidthDp(ctx: Context): Float =
         sp(ctx).getFloat("pill_width_dp", 128f)
 
-    fun setPillWidthDp(ctx: Context, widthDp: Float) {
-        sp(ctx).edit().putFloat("pill_width_dp", widthDp).apply()
+    fun getRingSizeDp(ctx: Context): Float =
+        sp(ctx).getFloat("ring_size_dp", 36f)
+
+    fun setRingSizeDp(ctx: Context, sizeDp: Float) {
+        sp(ctx).edit().putFloat("ring_size_dp", sizeDp).apply()
     }
 
-    fun getPillHeightDp(ctx: Context): Float =
-        sp(ctx).getFloat("pill_height_dp", 28f)
+    fun getRingStrokeDp(ctx: Context): Float =
+        sp(ctx).getFloat("ring_stroke_dp", 3.5f)
 
-    fun setPillHeightDp(ctx: Context, heightDp: Float) {
-        sp(ctx).edit().putFloat("pill_height_dp", heightDp).apply()
+    fun setRingStrokeDp(ctx: Context, strokeDp: Float) {
+        sp(ctx).edit().putFloat("ring_stroke_dp", strokeDp).apply()
     }
 
     fun getPillOffsetX(ctx: Context): Float =
@@ -81,6 +84,61 @@ object Prefs {
     fun setPillOffsetY(ctx: Context, yDp: Float) {
         sp(ctx).edit().putFloat("pill_offset_y", yDp).apply()
     }
+
+    fun getRingColorMode(ctx: Context): RingColorMode {
+        val name = sp(ctx).getString("ring_color_mode", RingColorMode.AUTO.name) ?: RingColorMode.AUTO.name
+        return runCatching { RingColorMode.valueOf(name) }.getOrDefault(RingColorMode.AUTO)
+    }
+
+    fun setRingColorMode(ctx: Context, mode: RingColorMode) {
+        sp(ctx).edit().putString("ring_color_mode", mode.name).apply()
+    }
+
+    fun setPillWidthDp(ctx: Context, widthDp: Float) {
+        sp(ctx).edit().putFloat("pill_width_dp", widthDp).apply()
+    }
+
+    fun getPillHeightDp(ctx: Context): Float =
+        sp(ctx).getFloat("pill_height_dp", 28f)
+
+    fun setPillHeightDp(ctx: Context, heightDp: Float) {
+        sp(ctx).edit().putFloat("pill_height_dp", heightDp).apply()
+    }
+
+    fun setTimerQuickAddMinutes(ctx: Context, minutes: Int) {
+        sp(ctx).edit().putInt("timer_quick_add_minutes", minutes.coerceAtLeast(1)).apply()
+    }
+
+    fun isTimerQuickAddEnabled(ctx: Context): Boolean =
+        sp(ctx).getBoolean("timer_quick_add_enabled", true)
+
+    fun setTimerQuickAddEnabled(ctx: Context, enabled: Boolean) {
+        sp(ctx).edit().putBoolean("timer_quick_add_enabled", enabled).apply()
+    }
+
+    fun getTimerQuickAddValue(ctx: Context): Int =
+        sp(ctx).getInt("timer_quick_add_value", 1).coerceAtLeast(1)
+
+    fun isTimerQuickAddHours(ctx: Context): Boolean =
+        sp(ctx).getBoolean("timer_quick_add_is_hours", false)
+
+    fun setTimerQuickAdd(ctx: Context, value: Int, isHours: Boolean) {
+        sp(ctx).edit()
+            .putInt("timer_quick_add_value", value.coerceAtLeast(1))
+            .putBoolean("timer_quick_add_is_hours", isHours)
+            .apply()
+    }
+
+    fun getTimerQuickAddMinutes(ctx: Context): Int {
+        val v = getTimerQuickAddValue(ctx)
+        return if (isTimerQuickAddHours(ctx)) v * 60 else v
+    }
+
+    fun getTimerQuickAddLabel(ctx: Context): String {
+        val v = getTimerQuickAddValue(ctx)
+        return if (isTimerQuickAddHours(ctx)) "+$v hr" else "+$v min"
+    }
+
     private fun sp(ctx: Context) = ctx.getSharedPreferences("sankalpam", Context.MODE_PRIVATE)
 
     fun time(ctx: Context, kind: ReminderKind): LocalTime {
@@ -177,6 +235,38 @@ object Prefs {
             .putString("notification_tone_uri", uriString)
             .putString("notification_tone_title", title)
             .apply()
+    }
+
+    fun getNoteViewStyle(ctx: Context): NoteViewStyle {
+        val name = sp(ctx).getString("note_view_style", NoteViewStyle.GRID.name) ?: NoteViewStyle.GRID.name
+        return runCatching { NoteViewStyle.valueOf(name) }.getOrDefault(NoteViewStyle.GRID)
+    }
+
+    fun setNoteViewStyle(ctx: Context, style: NoteViewStyle) {
+        sp(ctx).edit().putString("note_view_style", style.name).apply()
+    }
+
+    fun getLiveIndicatorStyle(ctx: Context): LiveIndicatorStyle {
+        val name = sp(ctx).getString("live_indicator_style", LiveIndicatorStyle.RING.name) ?: LiveIndicatorStyle.RING.name
+        return runCatching { LiveIndicatorStyle.valueOf(name) }.getOrDefault(LiveIndicatorStyle.RING)
+    }
+
+    fun setLiveIndicatorStyle(ctx: Context, style: LiveIndicatorStyle) {
+        sp(ctx).edit().putString("live_indicator_style", style.name).apply()
+    }
+
+    fun getBarWidthPercent(ctx: Context): Float =
+        sp(ctx).getFloat("bar_width_percent", 100f).coerceIn(20f, 100f)
+
+    fun setBarWidthPercent(ctx: Context, percent: Float) {
+        sp(ctx).edit().putFloat("bar_width_percent", percent.coerceIn(20f, 100f)).apply()
+    }
+
+    fun getBarHeightDp(ctx: Context): Float =
+        sp(ctx).getFloat("bar_height_dp", 4f).coerceIn(2f, 12f)
+
+    fun setBarHeightDp(ctx: Context, heightDp: Float) {
+        sp(ctx).edit().putFloat("bar_height_dp", heightDp.coerceIn(2f, 12f)).apply()
     }
 }
 
@@ -428,6 +518,13 @@ class ReminderReceiver : BroadcastReceiver() {
                 val timerId = intent.getLongExtra("timer_id", -1L)
                 TimerSoundManager.stopAlarm(context)
                 if (timerId != -1L) TimerManager.get(context).resetTimer(timerId)
+            }
+            TimerNotificationManager.ACTION_ADD_MINUTES -> {
+                val timerId = intent.getLongExtra("timer_id", -1L)
+                if (timerId != -1L) {
+                    val mins = Prefs.getTimerQuickAddMinutes(context)
+                    TimerManager.get(context).addMinutes(timerId, mins)
+                }
             }
             Scheduler.ACTION -> {
                 val kind = runCatching { ReminderKind.valueOf(intent.getStringExtra(Scheduler.EXTRA_KIND) ?: "") }.getOrNull()

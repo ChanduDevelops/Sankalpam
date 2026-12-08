@@ -16,6 +16,7 @@ object TimerNotificationManager {
 
     const val ACTION_PAUSE_TIMER = "com.personal.sankalpam.PAUSE_TIMER"
     const val ACTION_RESET_TIMER = "com.personal.sankalpam.RESET_TIMER"
+    const val ACTION_ADD_MINUTES = "com.personal.sankalpam.ADD_MINUTES"
 
     fun ensureChannel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -105,6 +106,28 @@ object TimerNotificationManager {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             builder.setChronometerCountDown(true)
+        }
+
+        if (Prefs.isTimerQuickAddEnabled(ctx)) {
+            val addMinutes = Prefs.getTimerQuickAddMinutes(ctx)
+            val addMinutesIntent = Intent(ctx, ReminderReceiver::class.java).apply {
+                action = ACTION_ADD_MINUTES
+                putExtra("timer_id", runningTimer.id)
+            }
+            val addMinutesPendingIntent = PendingIntent.getBroadcast(
+                ctx,
+                (9030 + runningTimer.id).toInt(),
+                addMinutesIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            builder.addAction(
+                Notification.Action.Builder(
+                    null,
+                    Prefs.getTimerQuickAddLabel(ctx),
+                    addMinutesPendingIntent
+                ).build()
+            )
         }
 
         builder.addAction(

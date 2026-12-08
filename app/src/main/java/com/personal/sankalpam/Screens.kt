@@ -2,6 +2,29 @@
 
 package com.personal.sankalpam
 
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
@@ -137,7 +160,6 @@ fun HomeScreen(
     var creatingGeneralReminder by remember { mutableStateOf(false) }
     var creatingWeeklyTodo by remember { mutableStateOf(false) }
     var creatingMonthlyTodo by remember { mutableStateOf(false) }
-    var creatingRegularTodo by remember { mutableStateOf(false) }
     var creatingNote by remember { mutableStateOf(false) }
     var creatingTimer by remember { mutableStateOf(false) }
 
@@ -195,25 +217,13 @@ fun HomeScreen(
                     )
                 }
                 1 -> {
-                    // Notes destination: stacked Todo and Note buttons
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        ExtendedFloatingActionButton(
-                            onClick = { creatingRegularTodo = true },
-                            shape = RoundedCornerShape(30.dp),
-                            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                            text = { Text("Todo") },
-                        )
-                        ExtendedFloatingActionButton(
-                            onClick = { creatingNote = true },
-                            shape = RoundedCornerShape(30.dp),
-                            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                            text = { Text("Note") },
-                        )
+                    ExtendedFloatingActionButton(
+                        onClick = { creatingNote = true },
+                        shape = RoundedCornerShape(30.dp),
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        text = { Text("Note") },
+                    )
                     }
-                }
                 2 -> {
                     // Timers destination
                     ExtendedFloatingActionButton(
@@ -234,6 +244,8 @@ fun HomeScreen(
                     todos = todos,
                     cycles = cycles,
                     repo = repo,
+                    onPlanWeek = { creatingWeeklyTodo = true },
+                    onPlanMonth = { creatingMonthlyTodo = true },
                     onEdit = { editingTodo = it },
                 )
                 1 -> NotesScreen(todos = todos, repo = repo, onEdit = { editingTodo = it })
@@ -333,21 +345,6 @@ fun HomeScreen(
         )
     }
 
-    // 5. Creating Note / To-do in Notes tab
-    // 5. Creating To-do or Note in Notes tab
-    if (creatingRegularTodo) {
-        EditorSheet(
-            initial = null,
-            type = TodoType.REGULAR,
-            startAsNote = false,
-            onSave = { title, details, isNote, reminderTime ->
-                repo?.add(title, TodoType.REGULAR, details, isNote, reminderTime)
-                creatingRegularTodo = false
-            },
-            onDelete = null,
-            onDismiss = { creatingRegularTodo = false },
-        )
-    }
     if (creatingNote) {
         EditorSheet(
             initial = null,
@@ -383,6 +380,8 @@ fun RemindersSection(
     onSubTabSelected: (Int) -> Unit,
     todos: List<Todo>,
     cycles: Cycles,
+    onPlanWeek: () -> Unit = {},
+    onPlanMonth: () -> Unit = {},
     repo: TodoRepository? = null,
     onEdit: (Todo) -> Unit,
 ) {
@@ -403,8 +402,8 @@ fun RemindersSection(
         Box(Modifier.weight(1f)) {
             when (selectedSubTab) {
                 0 -> GeneralRemindersScreen(todos = todos, repo = repo, onEdit = onEdit)
-                1 -> CycleScreen(type = TodoType.WEEKLY, all = todos, cycleKey = cycles.week, repo = repo, onEdit = onEdit)
-                else -> CycleScreen(type = TodoType.MONTHLY, all = todos, cycleKey = cycles.month, repo = repo, onEdit = onEdit)
+                1 -> CycleScreen(type = TodoType.WEEKLY, all = todos, cycleKey = cycles.week, repo = repo, onPlanWeek = onPlanWeek, onEdit = onEdit)
+                else -> CycleScreen(type = TodoType.MONTHLY, all = todos, cycleKey = cycles.month, repo = repo, onPlanMonth = onPlanMonth, onEdit = onEdit)
             }
         }
     }
@@ -422,6 +421,18 @@ fun GeneralRemindersScreen(
     val generalItems = todos.filter { it.type == TodoType.GENERAL }
     val pending = generalItems.filter { !it.done }.sortedBy { it.reminderTime ?: Long.MAX_VALUE }
     val done = generalItems.filter { it.done }.sortedByDescending { it.doneAt ?: 0L }
+    var showCompleted by rememberSaveable { mutableStateOf(false) }
+
+    val today = LocalDate.now()
+    val todayItems = pending.filter {
+        it.reminderTime != null &&
+                Instant.ofEpochMilli(it.reminderTime).atZone(ZoneId.systemDefault()).toLocalDate() == today
+    }
+    val upcomingItems = pending.filter {
+        it.reminderTime != null &&
+                Instant.ofEpochMilli(it.reminderTime).atZone(ZoneId.systemDefault()).toLocalDate() != today
+    }
+    val todoOnlyItems = pending.filter { it.reminderTime == null }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -430,33 +441,60 @@ fun GeneralRemindersScreen(
     ) {
         if (generalItems.isEmpty()) {
             item(key = "empty") {
-                EmptyHint("No general reminders yet.\nTap [+ New reminder] to set a reminder with date and time.")
+                EmptyHint("No reminders or to-dos yet.\nTap [+ New reminder] below to add one.")
             }
         }
 
-        items(pending, key = { it.id }) { todo ->
-            GeneralReminderCard(
-                todo = todo,
-                onToggle = { repo?.toggle(it) },
-                onEdit = onEdit,
-                modifier = Modifier.animateItem(),
-            )
+        if (todayItems.isNotEmpty()) {
+            item(key = "todayLabel") { SectionLabel("TODAY") }
+            items(todayItems, key = { it.id }) { todo ->
+                GeneralReminderCard(todo, onToggle = { repo?.toggle(it) }, onEdit = onEdit, modifier = Modifier.animateItem())
+            }
+        }
+
+        if (upcomingItems.isNotEmpty()) {
+            item(key = "upcomingLabel") { SectionLabel("UPCOMING") }
+            items(upcomingItems, key = { it.id }) { todo ->
+                GeneralReminderCard(todo, onToggle = { repo?.toggle(it) }, onEdit = onEdit, modifier = Modifier.animateItem())
+            }
+        }
+
+        if (todoOnlyItems.isNotEmpty()) {
+            item(key = "todosLabel") { SectionLabel("TO-DOS") }
+            items(todoOnlyItems, key = { it.id }) { todo ->
+                GeneralReminderCard(todo, onToggle = { repo?.toggle(it) }, onEdit = onEdit, modifier = Modifier.animateItem())
+            }
         }
 
         if (done.isNotEmpty()) {
-            item(key = "doneLabel") { SectionLabel("Completed (${done.size})") }
-            items(done, key = { it.id }) { todo ->
-                GeneralReminderCard(
-                    todo = todo,
-                    onToggle = { repo?.toggle(it) },
-                    onEdit = onEdit,
-                    modifier = Modifier.animateItem(),
-                )
+            item(key = "completedHeader") {
+                Card(
+                    onClick = { showCompleted = !showCompleted },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Completed · ${done.size}", style = MaterialTheme.typography.titleSmall)
+                        Icon(
+                            if (showCompleted) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                            contentDescription = null,
+                        )
+                    }
+                }
+            }
+            if (showCompleted) {
+                items(done, key = { it.id }) { todo ->
+                    GeneralReminderCard(todo, onToggle = { repo?.toggle(it) }, onEdit = onEdit, modifier = Modifier.animateItem())
+                }
             }
         }
     }
 }
-
 /**
  * Weekly and Monthly cycle screen. Input horizontal bar replaced by bottom floating [+ New] button.
  */
@@ -466,6 +504,8 @@ fun CycleScreen(
     all: List<Todo>,
     cycleKey: String,
     repo: TodoRepository? = null,
+    onPlanWeek: () -> Unit = {},
+    onPlanMonth: () -> Unit = {},
     onEdit: (Todo) -> Unit,
 ) {
     val weekly = type == TodoType.WEEKLY
@@ -486,10 +526,44 @@ fun CycleScreen(
 
         if (items.isEmpty()) {
             item(key = "empty") {
-                EmptyHint(
-                    if (weekly) "Nothing yet. Tap [+ New to-do] to add to-dos for this week; you get a review on Saturday."
-                    else "Nothing yet. Tap [+ New to-do] to add to-dos for this month; you get a review near month end."
-                )
+                if (weekly) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("No to-dos for this week", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Plan your week now. You'll get a review on Saturday.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FilledTonalButton(onClick = onPlanWeek, shape = RoundedCornerShape(50)) {
+                            Text("Plan your week")
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(vertical = 28.dp, horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            "No to-dos for this month",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Plan your month now. You'll get a review on month end.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FilledTonalButton(onClick = onPlanMonth, shape = RoundedCornerShape(50)) {
+                            Text("Plan your Month")
+                        }
+                    }
+                }
             }
         }
 
@@ -529,42 +603,107 @@ fun NotesScreen(
     repo: TodoRepository? = null,
     onEdit: (Todo) -> Unit = {}
 ) {
-    val regular = todos.filter { it.type == TodoType.REGULAR }
-    val open = regular.filter { !it.isNote && !it.done }
-    val notes = regular.filter { it.isNote }.sortedByDescending { it.createdAt }
-    val done = regular.filter { !it.isNote && it.done }
+    val ctx = LocalContext.current
+    var query by rememberSaveable { mutableStateOf("") }
+    var viewStyle by remember { mutableStateOf(Prefs.getNoteViewStyle(ctx)) }
+    var showStyleMenu by remember { mutableStateOf(false) }
 
-    LazyColumn(
+    val notes = todos
+        .filter { it.type == TodoType.REGULAR && it.isNote }
+        .filter {
+            query.isBlank() ||
+                    it.title.contains(query, ignoreCase = true) ||
+                    it.details.contains(query, ignoreCase = true)
+        }
+        .sortedByDescending { it.updatedAt }
+
+    LazyVerticalStaggeredGrid(
+        columns = StaggeredGridCells.Fixed(if (viewStyle == NoteViewStyle.LIST) 1 else 2),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalItemSpacing = 10.dp,
     ) {
-        if (regular.isEmpty()) {
-            item(key = "empty") {
-                EmptyHint("Quick notes and to-dos live here.\nTap [+ New] below to add one.")
+        item(span = StaggeredGridItemSpan.FullLine, key = "search") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Search notes") },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                    ),
+                )
+
+                Box {
+                    FilledTonalIconButton(
+                        onClick = { showStyleMenu = true },
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = when (viewStyle) {
+                                NoteViewStyle.GRID -> Icons.Outlined.GridView
+                                NoteViewStyle.LIST -> Icons.AutoMirrored.Outlined.ViewList
+                                NoteViewStyle.WATERFALL -> Icons.Outlined.Dashboard
+                            },
+                            contentDescription = "Note layout",
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showStyleMenu,
+                        onDismissRequest = { showStyleMenu = false },
+                    ) {
+                        NoteViewStyle.entries.forEach { style ->
+                            DropdownMenuItem(
+                                text = { Text(style.label) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = when (style) {
+                                            NoteViewStyle.GRID -> Icons.Outlined.GridView
+                                            NoteViewStyle.LIST -> Icons.AutoMirrored.Outlined.ViewList
+                                            NoteViewStyle.WATERFALL -> Icons.Outlined.Dashboard
+                                        },
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    viewStyle = style
+                                    Prefs.setNoteViewStyle(ctx, style)
+                                    showStyleMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        items(open, key = { it.id }) { todo ->
-            TodoRow(todo, onToggle = { repo?.toggle(it) }, onEdit = onEdit, modifier = Modifier.animateItem())
-        }
-
-        if (notes.isNotEmpty()) {
-            item(key = "notesLabel") { SectionLabel("Notes") }
-            items(notes, key = { it.id }) { todo ->
-                NoteCard(todo, onEdit, Modifier.animateItem())
+        if (notes.isEmpty()) {
+            item(span = StaggeredGridItemSpan.FullLine, key = "empty") {
+                EmptyHint(if (query.isBlank()) "Quick notes live here.\nTap [+ Note] below to add one." else "No matching notes.")
             }
         }
 
-        if (done.isNotEmpty()) {
-            item(key = "doneLabel") { SectionLabel("Completed (${done.size})") }
-            items(done, key = { it.id }) { todo ->
-                TodoRow(todo, onToggle = { repo?.toggle(it) }, onEdit = onEdit, modifier = Modifier.animateItem())
-            }
+        staggeredItems(notes, key = { it.id }) { todo ->
+            NoteCard(
+                todo = todo,
+                onEdit = onEdit,
+                uniformHeight = (viewStyle == NoteViewStyle.GRID),
+            )
         }
     }
 }
-
 /**
  * Timers screen:
  * - Features the new hand-drawn TimerCard layout with circular countdown ring.
@@ -603,7 +742,7 @@ fun TimersScreen(
                     Icon(
                         Icons.Filled.PushPin,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = Color(0xFFEFC050),
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
@@ -670,20 +809,6 @@ fun TimersScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Outlined.Delete,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
-                }
-
                 Text(
                     "Delete \"$displayName\"?",
                     style = MaterialTheme.typography.titleLarge,

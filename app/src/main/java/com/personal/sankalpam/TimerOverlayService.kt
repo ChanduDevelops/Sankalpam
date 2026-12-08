@@ -1,7 +1,5 @@
 package com.personal.sankalpam
 
-import android.view.animation.AccelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,19 +8,21 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.graphics.RectF
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,14 +32,16 @@ import kotlinx.coroutines.launch
 
 class TimerOverlayService : Service() {
 
+    private var barView: ProgressBarOverlayView? = null
+    private var activeStyle: LiveIndicatorStyle? = null
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var collectorJob: Job? = null
 
     private var windowManager: WindowManager? = null
-    private var pillView: LinearLayout? = null
-    private var isDismissing = false
-    private var timeTextView: TextView? = null
+    private var ringView: CameraRingView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+    private var isDismissing = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -62,24 +64,26 @@ class TimerOverlayService : Service() {
             dismissWithAnimation()
             return START_NOT_STICKY
         }
+        isDismissing = false
         attachOrUpdateOverlay()
-        updatePillText(TimerManager.get(this).timers.value)
+        updateRingProgress(TimerManager.get(this).timers.value)
         return START_STICKY
     }
 
     override fun onDestroy() {
         collectorJob?.cancel()
         scope.cancel()
-        pillView?.let { runCatching { windowManager?.removeView(it) } }
-        pillView = null
-        timeTextView = null
+        ringView?.let { runCatching { windowManager?.removeView(it) } }
+        ringView = null
+        barView?.let { runCatching { windowManager?.removeView(it) } }
+        barView = null
         super.onDestroy()
     }
 
     private fun startForegroundNotification() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-            val ch = NotificationChannel(CHANNEL_ID, "Live Pill Overlay", NotificationManager.IMPORTANCE_MIN).apply {
+            val ch = NotificationChannel(CHANNEL_ID, "Timer Progress Ring Overlay", NotificationManager.IMPORTANCE_MIN).apply {
                 setShowBadge(false)
                 setSound(null, null)
                 enableVibration(false)
@@ -87,8 +91,8 @@ class TimerOverlayService : Service() {
             nm.createNotificationChannel(ch)
         }
         val notif = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Live timer pill active")
+            .setSmallIcon(R.drawable.ic_stat_sankalpam)
+            .setContentTitle("Timer progress ring active")
             .setOngoing(true)
             .build()
 
@@ -108,115 +112,166 @@ class TimerOverlayService : Service() {
                 if (!preview && (!Prefs.isLivePillEnabled(this@TimerOverlayService) || !hasRunning)) {
                     dismissWithAnimation()
                 } else {
-                    updatePillText(list)
+                    isDismissing = false
+                    updateRingProgress(list)
                 }
             }
         }
     }
 
-    private fun dpToPx(dp: Float): Int =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, resources.displayMetrics).toInt()
+    private fun dpToPx(dp: Float): Float =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, resources.displayMetrics)
+
+    private fun resolveRingColor(): Int = when (Prefs.getRingColorMode(this)) {
+        RingColorMode.BLACK -> Color.BLACK
+        RingColorMode.WHITE -> Color.WHITE
+        RingColorMode.ACCENT -> Prefs.getAccent(this).colorValue.toInt()
+        RingColorMode.AUTO -> {
+            val isDark = when (Prefs.getTheme(this)) {
+                AppTheme.LIGHT -> false
+                AppTheme.DARK, AppTheme.AMOLED -> true
+                AppTheme.SYSTEM -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                        Configuration.UI_MODE_NIGHT_YES
+            }
+            if (isDark) Color.WHITE else Color.BLACK
+        }
+    }
 
     private fun attachOrUpdateOverlay() {
-        val widthPx = dpToPx(Prefs.getPillWidthDp(this))
-        val heightPx = dpToPx(Prefs.getPillHeightDp(this))
-        val xPx = dpToPx(Prefs.getPillOffsetX(this))
-        val yPx = dpToPx(Prefs.getPillOffsetY(this))
+        val style = Prefs.getLiveIndicatorStyle(this)
+        val color = resolveRingColor()
 
-        val bg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = heightPx / 2f
-            setColor(Color.BLACK)
-            setStroke(dpToPx(1f), Color.argb(60, 255, 255, 255))
+        // Remove old view if user switched between Ring and Bar
+        if (activeStyle != null && activeStyle != style) {
+            ringView?.let { runCatching { windowManager?.removeView(it) } }
+            ringView = null
+            barView?.let { runCatching { windowManager?.removeView(it) } }
+            barView = null
+            layoutParams = null
         }
+        activeStyle = style
 
-        if (pillView == null) {
-            val container = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = bg
-                val padH = dpToPx(12f)
-                setPadding(padH, 0, padH, 0)
-                setOnClickListener {
-                    val open = Intent(this@TimerOverlayService, MainActivity::class.java).apply {
-                        putExtra("tab", 2)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        if (style == LiveIndicatorStyle.RING) {
+            val sizePx = dpToPx(Prefs.getRingSizeDp(this)).toInt()
+            val strokePx = dpToPx(Prefs.getRingStrokeDp(this))
+            val xPx = dpToPx(Prefs.getPillOffsetX(this)).toInt()
+            val yPx = dpToPx(Prefs.getPillOffsetY(this)).toInt()
+
+            if (ringView == null) {
+                val view = CameraRingView(this).apply {
+                    ringColor = color
+                    strokeWidthPx = strokePx
+                    setOnClickListener {
+                        val open = Intent(this@TimerOverlayService, MainActivity::class.java).apply {
+                            putExtra("tab", 2)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                        startActivity(open)
                     }
-                    PendingIntent.getActivity(
-                        this@TimerOverlayService,
-                        9100,
-                        open,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    ).send()
+                }
+                val lp = WindowManager.LayoutParams(
+                    sizePx,
+                    sizePx,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT
+                ).apply {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    x = xPx
+                    y = yPx
+                }
+                windowManager?.addView(view, lp)
+                ringView = view
+                layoutParams = lp
+            } else {
+                ringView?.apply {
+                    ringColor = color
+                    strokeWidthPx = strokePx
+                    invalidate()
+                }
+                layoutParams?.let { lp ->
+                    lp.width = sizePx
+                    lp.height = sizePx
+                    lp.x = xPx
+                    lp.y = yPx
+                    runCatching { windowManager?.updateViewLayout(ringView, lp) }
                 }
             }
-
-            val icon = ImageView(this).apply {
-                setImageResource(R.drawable.ic_launcher_foreground)
-                val iconSize = (heightPx * 0.62f).toInt().coerceAtLeast(dpToPx(16f))
-                layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
-            }
-
-            val spacer = android.widget.Space(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-            }
-
-            val tv = TextView(this).apply {
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = Typeface.MONOSPACE
-                setTypeface(typeface, Typeface.BOLD)
-                text = "05:00"
-            }
-
-            container.addView(icon)
-            container.addView(spacer)
-            container.addView(tv)
-
-            val lp = WindowManager.LayoutParams(
-                widthPx,
-                heightPx,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                x = xPx
-                y = yPx
-            }
-
-            windowManager?.addView(container, lp)
-            container.pivotX = widthPx / 2f
-            container.pivotY = heightPx / 2f
-            container.scaleX = 0.25f
-            container.scaleY = 0.6f
-            container.alpha = 0f
-            container.animate()
-                .scaleX(1f)
-                .scaleY(1f)
-                .alpha(1f)
-                .setDuration(320L)
-                .setInterpolator(OvershootInterpolator(1.3f))
-                .start()
-            pillView = container
-            timeTextView = tv
-            layoutParams = lp
         } else {
-            pillView?.background = bg
-            layoutParams?.let { lp ->
-                lp.width = widthPx
-                lp.height = heightPx
-                lp.x = xPx
-                lp.y = yPx
-                runCatching { windowManager?.updateViewLayout(pillView, lp) }
+            val widthPx = (resources.displayMetrics.widthPixels * (Prefs.getBarWidthPercent(this) / 100f)).toInt().coerceAtLeast(20)
+            val heightPx = dpToPx(Prefs.getBarHeightDp(this)).toInt().coerceAtLeast(2)
+
+            if (barView == null) {
+                val view = ProgressBarOverlayView(this).apply {
+                    barColor = color
+                }
+                val lp = WindowManager.LayoutParams(
+                    widthPx,
+                    heightPx,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT
+                ).apply {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    x = 0
+                    y = 0
+                }
+                windowManager?.addView(view, lp)
+                barView = view
+                layoutParams = lp
+            } else {
+                barView?.apply {
+                    barColor = color
+                    invalidate()
+                }
+                layoutParams?.let { lp ->
+                    lp.width = widthPx
+                    lp.height = heightPx
+                    lp.x = 0
+                    lp.y = 0
+                    runCatching { windowManager?.updateViewLayout(barView, lp) }
+                }
             }
         }
     }
-
+    private fun updateRingProgress(timers: List<TimerItem>) {
+        val active = timers.filter { it.isRunning }.minByOrNull { it.endTimestamp }
+        val progress = when {
+            active != null && active.totalDurationSeconds > 0 ->
+                (active.remainingSeconds.toFloat() / active.totalDurationSeconds.toFloat()).coerceIn(0f, 1f)
+            Prefs.isLivePillPreview(this) -> 0.75f
+            else -> 0f
+        }
+        val color = resolveRingColor()
+        ringView?.apply {
+            this.progress = progress
+            ringColor = color
+            invalidate()
+        }
+        barView?.apply {
+            this.progress = progress
+            barColor = color
+            invalidate()
+        }
+    }
     private fun dismissWithAnimation() {
-        val view = pillView
+        val view: View? = ringView ?: barView
+
         if (view == null) {
             stopSelf()
             return
@@ -225,21 +280,69 @@ class TimerOverlayService : Service() {
         isDismissing = true
         view.animate().cancel()
         view.animate()
-            .scaleX(0.25f)
-            .scaleY(0.6f)
+            .scaleX(0.4f)
+            .scaleY(0.4f)
             .alpha(0f)
-            .setDuration(200L)
+            .setDuration(180L)
             .setInterpolator(AccelerateInterpolator())
             .withEndAction { stopSelf() }
             .start()
     }
 
-    private fun updatePillText(timers: List<TimerItem>) {
-        val active = timers.filter { it.isRunning }.minByOrNull { it.endTimestamp }
-        timeTextView?.text = if (active != null) {
-            formatDurationSeconds(active.remainingSeconds)
-        } else {
-            "05:00"
+    private class CameraRingView(context: Context) : View(context) {
+        var progress: Float = 1f
+        var ringColor: Int = Color.WHITE
+        var strokeWidthPx: Float = 8f
+
+        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val oval = RectF()
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val pad = strokeWidthPx / 2f + 2f
+            val side = minOf(width, height).toFloat()
+            val left = (width - side) / 2f + pad
+            val top = (height - side) / 2f + pad
+            oval.set(left, top, left + side - pad * 2f, top + side - pad * 2f)
+
+            trackPaint.strokeWidth = strokeWidthPx
+            trackPaint.color = Color.argb(50, Color.red(ringColor), Color.green(ringColor), Color.blue(ringColor))
+            canvas.drawArc(oval, 0f, 360f, false, trackPaint)
+
+            arcPaint.strokeWidth = strokeWidthPx
+            arcPaint.color = ringColor
+            canvas.drawArc(oval, -90f, -(progress * 360f), false, arcPaint)
+        }
+    }
+
+    private class ProgressBarOverlayView(context: Context) : View(context) {
+        var progress: Float = 1f
+        var barColor: Int = Color.WHITE
+
+        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val radius = h / 2f
+
+            trackPaint.color = Color.argb(50, Color.red(barColor), Color.green(barColor), Color.blue(barColor))
+            canvas.drawRoundRect(0f, 0f, w, h, radius, radius, trackPaint)
+
+            val fillW = (w * progress.coerceIn(0f, 1f))
+            if (fillW > 0f) {
+                fillPaint.color = barColor
+                canvas.drawRoundRect(0f, 0f, fillW, h, radius, radius, fillPaint)
+            }
         }
     }
 

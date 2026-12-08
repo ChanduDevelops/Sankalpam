@@ -2,6 +2,11 @@
 
 package com.personal.sankalpam
 
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -106,6 +111,7 @@ private val STAMP = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a")
 private val DAY = DateTimeFormatter.ofPattern("MMM d")
 private val REMINDER_DATE_FORMAT = DateTimeFormatter.ofPattern("MMM d, yyyy")
 private val REMINDER_TIME_FORMAT = DateTimeFormatter.ofPattern("h:mm a")
+private val NOTE_TIME_FORMAT = DateTimeFormatter.ofPattern("d MMM, HH:mm")
 
 fun LocalTime.pretty(): String = format(DateTimeFormatter.ofPattern("h:mm a"))
 
@@ -149,13 +155,14 @@ fun CycleHeader(type: TodoType, done: Int, total: Int) {
     val weekly = type == TodoType.WEEKLY
     val review = if (weekly) ReminderKind.WEEKLY_REVIEW else ReminderKind.MONTHLY_REVIEW
     val last = if (weekly) ReminderKind.WEEKLY_FINAL else ReminderKind.MONTHLY_FINAL
-    val nextReview = Scheduler.nextTrigger(ctx, review, Prefs.time(ctx, review), now).format(STAMP)
-    val nextLast = Scheduler.nextTrigger(ctx, last, Prefs.time(ctx, last), now).format(STAMP)
+    val shortStamp = DateTimeFormatter.ofPattern("EEE h:mm a")
+    val nextReview = Scheduler.nextTrigger(ctx, review, Prefs.time(ctx, review), now)
+    val nextLast = Scheduler.nextTrigger(ctx, last, Prefs.time(ctx, last), now)
 
     val title = if (weekly) "This week" else YearMonth.from(today).format(DateTimeFormatter.ofPattern("MMMM yyyy"))
     val subtitle = if (weekly) {
         val start = Cycle.weekStart(today)
-        "${start.format(DAY)} to ${start.plusDays(6).format(DAY)}"
+        "${start.format(DAY)} – ${start.plusDays(6).format(DAY)}"
     } else {
         "Day ${today.dayOfMonth} of ${today.lengthOfMonth()}"
     }
@@ -176,13 +183,43 @@ fun CycleHeader(type: TodoType, done: Int, total: Int) {
                     Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                 }
                 Text(
-                    if (total == 0) "No to-dos yet" else "$done of $total done",
+                    if (weekly) "$done of $total done" else if (total == 0) "No to-dos yet" else "$done of $total done",
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
 
             if (weekly) {
                 WeekStrip(today)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = scheme.tertiary, fontWeight = FontWeight.Bold)) {
+                                append("○ ")
+                            }
+                            append("Review · ${nextReview.format(shortStamp)}")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = scheme.tertiary, fontWeight = FontWeight.Bold)) {
+                                append("◌ ")
+                            }
+                            append("Last call · ${nextLast.format(shortStamp)}")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             } else {
                 LinearProgressIndicator(
                     progress = { today.dayOfMonth.toFloat() / today.lengthOfMonth() },
@@ -190,18 +227,43 @@ fun CycleHeader(type: TodoType, done: Int, total: Int) {
                     color = scheme.tertiary,
                     trackColor = scheme.surfaceContainerHighest,
                 )
-            }
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                    color = scheme.primary,
+                    trackColor = scheme.surfaceContainerHighest,
+                )
 
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-                color = scheme.primary,
-                trackColor = scheme.surfaceContainerHighest,
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Next review: $nextReview", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-                Text("Next last call: $nextLast", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = scheme.tertiary, fontWeight = FontWeight.Bold)) {
+                                append("○ ")
+                            }
+                            append("Review · ${nextReview.format(shortStamp)}")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = scheme.tertiary, fontWeight = FontWeight.Bold)) {
+                                append("◌ ")
+                            }
+                            append("Last call · ${nextLast.format(shortStamp)}")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -220,7 +282,8 @@ private fun WeekStrip(today: LocalDate) {
             val day = start.plusDays(i.toLong())
             val isToday = day == today
             val isPast = day.isBefore(today)
-            val remindsToday = day.dayOfWeek == reviewDay || day.dayOfWeek == finalDay
+            val isReview = day.dayOfWeek == reviewDay
+            val isFinal = day.dayOfWeek == finalDay
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(40.dp)) {
                 Text(
                     day.dayOfWeek.getDisplayName(DayStyle.NARROW, Locale.getDefault()),
@@ -232,13 +295,21 @@ private fun WeekStrip(today: LocalDate) {
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(if (isToday) scheme.primary else Color.Transparent)
-                        .then(
-                            if (remindsToday && !isToday) Modifier.border(1.5.dp, scheme.tertiary, CircleShape)
-                            else Modifier
-                        ),
+                        .background(if (isToday) scheme.primary else Color.Transparent),
                     contentAlignment = Alignment.Center,
                 ) {
+                    if (!isToday && (isReview || isFinal)) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            drawCircle(
+                                color = scheme.tertiary,
+                                radius = size.minDimension / 2f - 2.dp.toPx(),
+                                style = Stroke(
+                                    width = 1.8.dp.toPx(),
+                                    pathEffect = if (isFinal) PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) else null,
+                                ),
+                            )
+                        }
+                    }
                     Text(
                         "${day.dayOfMonth}",
                         style = MaterialTheme.typography.labelLarge,
@@ -254,7 +325,6 @@ private fun WeekStrip(today: LocalDate) {
         }
     }
 }
-
 @Composable
 fun SectionLabel(text: String) {
     Text(
@@ -363,6 +433,13 @@ fun GeneralReminderCard(
     val reminderLdt = todo.reminderTime?.let {
         LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault())
     }
+    val timeLabel = reminderLdt?.let { ldt ->
+        if (ldt.toLocalDate() == LocalDate.now()) {
+            "Today · ${ldt.format(REMINDER_TIME_FORMAT)}"
+        } else {
+            "${ldt.format(DateTimeFormatter.ofPattern("EEE d MMM"))} · ${ldt.format(REMINDER_TIME_FORMAT)}"
+        }
+    }
 
     Card(
         onClick = { onEdit(todo) },
@@ -373,10 +450,33 @@ fun GeneralReminderCard(
         ),
     ) {
         Row(
-            Modifier.padding(start = 6.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Checkbox(checked = todo.done, onCheckedChange = { onToggle(todo.id) })
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(if (todo.done) scheme.primary else Color.Transparent)
+                    .border(
+                        width = 1.8.dp,
+                        color = if (todo.done) scheme.primary else scheme.outline,
+                        shape = CircleShape,
+                    )
+                    .clickable { onToggle(todo.id) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (todo.done) {
+                    Icon(
+                        Icons.Outlined.Check,
+                        contentDescription = "Done",
+                        tint = scheme.onPrimary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     todo.title,
@@ -394,7 +494,7 @@ fun GeneralReminderCard(
                         color = scheme.onSurfaceVariant,
                     )
                 }
-                if (reminderLdt != null) {
+                if (timeLabel != null) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = when {
@@ -406,7 +506,7 @@ fun GeneralReminderCard(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {
                             Icon(
                                 Icons.Outlined.Alarm,
@@ -420,7 +520,7 @@ fun GeneralReminderCard(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                reminderLdt.format(STAMP),
+                                timeLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
                                 color = when {
@@ -442,26 +542,52 @@ fun GeneralReminderCard(
 }
 
 @Composable
-fun NoteCard(todo: Todo, onEdit: (Todo) -> Unit, modifier: Modifier = Modifier) {
+fun NoteCard(
+    todo: Todo,
+    onEdit: (Todo) -> Unit,
+    modifier: Modifier = Modifier,
+    uniformHeight: Boolean = false,
+) {
     val scheme = MaterialTheme.colorScheme
+    val modifiedText = remember(todo.updatedAt) {
+        LocalDateTime.ofInstant(Instant.ofEpochMilli(todo.updatedAt), ZoneId.systemDefault())
+            .format(NOTE_TIME_FORMAT)
+    }
+
     Card(
         onClick = { onEdit(todo) },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (uniformHeight) Modifier.height(132.dp) else Modifier),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerHigh),
-//        border = BorderStroke(1.5.dp, scheme.primary),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                todo.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = scheme.onSurface,
-            )
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text(
+                    todo.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface,
+                    maxLines = if (uniformHeight) 2 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp),
+                )
+                Text(
+                    modifiedText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = scheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    maxLines = 1,
+                )
+            }
             if (todo.details.isNotBlank()) {
                 Text(
                     todo.details,
-                    maxLines = 6,
+                    maxLines = if (uniformHeight) 3 else 8,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant,
@@ -509,7 +635,7 @@ fun SwipeableTimerCard(
         backgroundContent = {
             val direction = dismissState.dismissDirection
             val color by animateColorAsState(
-                targetValue = when (dismissState.targetValue) {
+                targetValue = when (direction) {
                     SwipeToDismissBoxValue.StartToEnd -> Color(0xFFEFC050) // Amber Pin
                     SwipeToDismissBoxValue.EndToStart -> Color(0xFFEA8A80) // Coral Delete
                     else -> Color.Transparent
@@ -630,13 +756,14 @@ fun TimerCard(
             // Right: Reset icon + Clockwise ring around Play/Pause/Check button
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 IconButton(onClick = { onReset(timer.id) }) {
                     Icon(
-                        Icons.Outlined.Replay,
+                        Icons.Outlined.Sync,
                         contentDescription = "Reset",
                         tint = if (timer.isFinished) scheme.onErrorContainer else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(32.dp)
                     )
                 }
 
@@ -928,7 +1055,7 @@ fun EditorSheet(
 @Composable
 fun GeneralReminderEditorSheet(
     initial: Todo?,
-    onSave: (title: String, description: String, reminderTime: Long) -> Unit,
+    onSave: (title: String, description: String, reminderTime: Long?) -> Unit,
     onDelete: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
@@ -937,17 +1064,17 @@ fun GeneralReminderEditorSheet(
     var description by remember { mutableStateOf(initial?.details ?: "") }
 
     val defaultTarget = remember {
-        val now = LocalDateTime.now().plusHours(1).withMinute(0).withSecond(0)
-        now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        LocalDateTime.now().plusHours(1).withMinute(0).withSecond(0)
+            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
-    var reminderTime by remember {
-        mutableStateOf(initial?.reminderTime ?: defaultTarget)
-    }
+    var reminderTime by remember { mutableStateOf<Long?>(initial?.reminderTime) }
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
-    val ldt = LocalDateTime.ofInstant(Instant.ofEpochMilli(reminderTime), ZoneId.systemDefault())
+    val ldt = reminderTime?.let {
+        LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault())
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -990,27 +1117,38 @@ fun GeneralReminderEditorSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Remind at",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (ldt == null) "Reminder time (optional — leave empty for To-do)" else "Remind at",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (ldt != null) {
+                            TextButton(onClick = { reminderTime = null }) {
+                                Text("Clear", color = MaterialTheme.colorScheme.error)                            }
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         FilledTonalButton(
-                            onClick = { showDatePicker = true },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp),
+                            onClick = {
+                                if (reminderTime == null) reminderTime = defaultTarget
+                                showDatePicker = true
+                            },
+                            modifier = Modifier.weight(1f).height(44.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         ) {
                             Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = ldt.format(REMINDER_DATE_FORMAT),
+                                text = ldt?.format(REMINDER_DATE_FORMAT) ?: "Set date",
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                                 softWrap = false,
@@ -1018,16 +1156,17 @@ fun GeneralReminderEditorSheet(
                             )
                         }
                         FilledTonalButton(
-                            onClick = { showTimePicker = true },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp),
+                            onClick = {
+                                if (reminderTime == null) reminderTime = defaultTarget
+                                showTimePicker = true
+                            },
+                            modifier = Modifier.weight(1f).height(44.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         ) {
                             Icon(Icons.Outlined.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = ldt.format(REMINDER_TIME_FORMAT),
+                                text = ldt?.format(REMINDER_TIME_FORMAT) ?: "Set time",
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                                 softWrap = false,
@@ -1035,36 +1174,20 @@ fun GeneralReminderEditorSheet(
                             )
                         }
                     }
-
-                    // Quick presets
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        QuickPresetChip(
-                            label = "In 1 hour",
-                            onClick = {
-                                val target = LocalDateTime.now().plusHours(1)
-                                reminderTime = target.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                            },
-                        )
-                        QuickPresetChip(
-                            label = "Today 6 PM",
-                            onClick = {
-                                val target = LocalDate.now().atTime(18, 0)
-                                reminderTime = target.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                            },
-                        )
-                        QuickPresetChip(
-                            label = "Tomorrow 9 AM",
-                            onClick = {
-                                val target = LocalDate.now().plusDays(1).atTime(9, 0)
-                                reminderTime = target.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                            },
-                        )
+                        QuickPresetChip("In 1 hour", onClick = {
+                            reminderTime = LocalDateTime.now().plusHours(1).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        })
+                        QuickPresetChip("Today 6 PM", onClick = {
+                            reminderTime = LocalDate.now().atTime(18, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        })
+                        QuickPresetChip("Tomorrow 9 AM", onClick = {
+                            reminderTime = LocalDate.now().plusDays(1).atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        })
                     }
                 }
             }
@@ -1106,7 +1229,8 @@ fun GeneralReminderEditorSheet(
     }
 
     if (showDatePicker) {
-        val dateState = rememberDatePickerState(initialSelectedDateMillis = reminderTime)
+        val safeLdt = ldt ?: LocalDateTime.now().plusHours(1).withMinute(0).withSecond(0)
+        val dateState = rememberDatePickerState(initialSelectedDateMillis = reminderTime ?: defaultTarget)
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
@@ -1114,7 +1238,7 @@ fun GeneralReminderEditorSheet(
                     onClick = {
                         val selectedDate = dateState.selectedDateMillis ?: System.currentTimeMillis()
                         val newDate = Instant.ofEpochMilli(selectedDate).atZone(ZoneId.of("UTC")).toLocalDate()
-                        val combined = LocalDateTime.of(newDate, ldt.toLocalTime())
+                        val combined = LocalDateTime.of(newDate, safeLdt.toLocalTime())
                         reminderTime = combined.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
                         showDatePicker = false
                     }
@@ -1127,9 +1251,10 @@ fun GeneralReminderEditorSheet(
     }
 
     if (showTimePicker) {
+        val safeLdt = ldt ?: LocalDateTime.now().plusHours(1).withMinute(0).withSecond(0)
         val timeState = rememberTimePickerState(
-            initialHour = ldt.hour,
-            initialMinute = ldt.minute,
+            initialHour = safeLdt.hour,
+            initialMinute = safeLdt.minute,
             is24Hour = false
         )
         AlertDialog(
@@ -1139,7 +1264,7 @@ fun GeneralReminderEditorSheet(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val combined = ldt.withHour(timeState.hour).withMinute(timeState.minute).withSecond(0)
+                        val combined = safeLdt.withHour(timeState.hour).withMinute(timeState.minute).withSecond(0)
                         reminderTime = combined.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
                         showTimePicker = false
                     }
