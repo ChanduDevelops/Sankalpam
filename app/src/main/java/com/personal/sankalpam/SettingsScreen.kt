@@ -2,6 +2,14 @@
 
 package com.personal.sankalpam
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
@@ -83,6 +91,14 @@ fun SettingsScreen(onBack: () -> Unit) {
 
     var currentAccent by remember { mutableStateOf(Prefs.getAccent(ctx)) }
     var pickingAccent by remember { mutableStateOf(false) }
+    
+    var showLivePillSettings by remember { mutableStateOf(false) }
+    BackHandler(enabled = showLivePillSettings) { showLivePillSettings = false }
+
+    if (showLivePillSettings) {
+        LivePillSettingsScreen(onBack = { showLivePillSettings = false })
+        return
+    }
 
     // Launcher for Timer Ringtone Picker
     val timerRingtoneLauncher = rememberLauncherForActivityResult(
@@ -247,6 +263,16 @@ fun SettingsScreen(onBack: () -> Unit) {
                     val hint = dayText + (if (kind.isFinal) ", only if something is left" else "")
                     TimeRow(kind, times.getValue(kind), hint, onPickTime = { pickingTime = kind }, onPickDay = { pickingDay = kind })
                 }
+            }
+
+            SettingsGroup("Live Pill (Dynamic Island)") {
+                ListItem(
+                    headlineContent = { Text("Live pill position & size") },
+                    supportingContent = { Text("Adjust width, height, and X/Y offset around camera") },
+                    leadingContent = { Icon(Icons.Outlined.Tune, contentDescription = null) },
+                    modifier = Modifier.clickable { showLivePillSettings = true },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
             }
 
             SettingsGroup("Making sure reminders arrive") {
@@ -553,6 +579,181 @@ private fun allowBackground(ctx: Context) {
     }
 }
 
+@Composable
+fun LivePillSettingsScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var hasOverlayPerm by remember { mutableStateOf(Settings.canDrawOverlays(ctx)) }
+    var enabled by remember { mutableStateOf(Prefs.isLivePillEnabled(ctx)) }
+    var preview by remember { mutableStateOf(Prefs.isLivePillPreview(ctx)) }
+    var widthDp by remember { mutableStateOf(Prefs.getPillWidthDp(ctx)) }
+    var heightDp by remember { mutableStateOf(Prefs.getPillHeightDp(ctx)) }
+    var offsetX by remember { mutableStateOf(Prefs.getPillOffsetX(ctx)) }
+    var offsetY by remember { mutableStateOf(Prefs.getPillOffsetY(ctx)) }
+
+    // Re-check overlay permission when returning from Android Settings
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasOverlayPerm = Settings.canDrawOverlays(ctx)
+                TimerOverlayService.sync(ctx)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            Prefs.setLivePillPreview(ctx, false)
+            TimerOverlayService.sync(ctx)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Live Pill Settings") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (!hasOverlayPerm) {
+                SettingsGroup("Permission required") {
+                    Text(
+                        "Allow Sankalpam to display over other apps so the live timer pill can appear around your camera.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                    FilledTonalButton(
+                        onClick = {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${ctx.packageName}")
+                            )
+                            ctx.startActivity(intent)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    ) {
+                        Text("Grant Overlay Permission")
+                    }
+                }
+            }
+
+            SettingsGroup("Behavior") {
+                ListItem(
+                    headlineContent = { Text("Enable Live Pill") },
+                    supportingContent = { Text("Show floating pill while a timer is running") },
+                    trailingContent = {
+                        Switch(
+                            checked = enabled,
+                            enabled = hasOverlayPerm,
+                            onCheckedChange = {
+                                enabled = it
+                                Prefs.setLivePillEnabled(ctx, it)
+                                TimerOverlayService.sync(ctx)
+                            },
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                ListItem(
+                    headlineContent = { Text("Show Preview Pill") },
+                    supportingContent = { Text("Keep pill visible while adjusting position") },
+                    trailingContent = {
+                        Switch(
+                            checked = preview,
+                            enabled = hasOverlayPerm,
+                            onCheckedChange = {
+                                preview = it
+                                Prefs.setLivePillPreview(ctx, it)
+                                TimerOverlayService.sync(ctx)
+                            },
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+
+            SettingsGroup("Size & Camera Cutout Offset") {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("Width: ${widthDp.toInt()} dp", style = MaterialTheme.typography.labelLarge)
+                    Slider(
+                        value = widthDp,
+                        onValueChange = {
+                            widthDp = it
+                            Prefs.setPillWidthDp(ctx, it)
+                            TimerOverlayService.sync(ctx)
+                        },
+                        valueRange = 110f..320f,
+                    )
+
+                    Text("Height: ${heightDp.toInt()} dp", style = MaterialTheme.typography.labelLarge)
+                    Slider(
+                        value = heightDp,
+                        onValueChange = {
+                            heightDp = it
+                            Prefs.setPillHeightDp(ctx, it)
+                            TimerOverlayService.sync(ctx)
+                        },
+                        valueRange = 24f..64f,
+                    )
+
+                    Text("X Offset (Horizontal): ${offsetX.toInt()} dp", style = MaterialTheme.typography.labelLarge)
+                    Slider(
+                        value = offsetX,
+                        onValueChange = {
+                            offsetX = it
+                            Prefs.setPillOffsetX(ctx, it)
+                            TimerOverlayService.sync(ctx)
+                        },
+                        valueRange = -150f..150f,
+                    )
+
+                    Text("Y Offset (Vertical): ${offsetY.toInt()} dp", style = MaterialTheme.typography.labelLarge)
+                    Slider(
+                        value = offsetY,
+                        onValueChange = {
+                            offsetY = it
+                            Prefs.setPillOffsetY(ctx, it)
+                            TimerOverlayService.sync(ctx)
+                        },
+                        valueRange = -20f..120f,
+                    )
+
+                    OutlinedButton(
+                        onClick = {
+                            widthDp = 128f; heightDp = 29f; offsetX = 0f; offsetY = 10f
+                            Prefs.setPillWidthDp(ctx, 128f)
+                            Prefs.setPillHeightDp(ctx, 28f)
+                            Prefs.setPillOffsetX(ctx, 0f)
+                            Prefs.setPillOffsetY(ctx, 10f)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Reset to Default")
+                    }
+                }
+            }
+        }
+    }
+}
+
 // -------------------------------------------------------------
 // COMPOSE PREVIEW FOR SETTINGS
 // -------------------------------------------------------------
@@ -564,3 +765,4 @@ private fun SettingsScreenPreview() {
         SettingsScreen(onBack = {})
     }
 }
+

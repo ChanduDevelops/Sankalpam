@@ -11,11 +11,10 @@ import java.time.Instant
 import java.time.ZoneId
 
 object TimerNotificationManager {
-    const val CHANNEL_RUNNING_TIMER = "sankalpam_running_timer"
+    const val CHANNEL_RUNNING_TIMER = "sankalpam_running_timer_v2"
     const val RUNNING_NOTIFICATION_ID = 9005
 
     const val ACTION_PAUSE_TIMER = "com.personal.sankalpam.PAUSE_TIMER"
-    const val ACTION_RESUME_TIMER = "com.personal.sankalpam.RESUME_TIMER"
     const val ACTION_RESET_TIMER = "com.personal.sankalpam.RESET_TIMER"
 
     fun ensureChannel(ctx: Context) {
@@ -24,7 +23,7 @@ object TimerNotificationManager {
             val channel = NotificationChannel(
                 CHANNEL_RUNNING_TIMER,
                 "Active Timer",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Shows live countdown for running timers"
                 setShowBadge(false)
@@ -42,6 +41,7 @@ object TimerNotificationManager {
 
         if (runningTimer == null) {
             nm.cancel(RUNNING_NOTIFICATION_ID)
+            TimerOverlayService.sync(ctx, hasRunning = false)
             return
         }
 
@@ -90,19 +90,6 @@ object TimerNotificationManager {
         } else {
             "Ends at $endTimeText"
         }
-//        val remainingText = formatDurationSeconds(runningTimer.remainingSeconds)
-
-//        val builder = Notification.Builder(ctx, CHANNEL_RUNNING_TIMER)
-//            .setSmallIcon(R.drawable.ic_launcher_foreground)
-//            .setContentTitle(title)
-//            .setContentText("Remaining: $remainingText")
-//            .setContentIntent(openAppPendingIntent)
-//            .setOngoing(true)
-//            .setOnlyAlertOnce(true)
-//            .setShowWhen(true)
-//            .setWhen(runningTimer.endTimestamp)
-//            .setUsesChronometer(true)
-//            .setCategory(Notification.CATEGORY_STOPWATCH)
 
         val builder = Notification.Builder(ctx, CHANNEL_RUNNING_TIMER)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
@@ -112,7 +99,7 @@ object TimerNotificationManager {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(true)
-            .setWhen(runningTimer.endTimestamp + 999L)
+            .setWhen(runningTimer.endTimestamp)
             .setUsesChronometer(true)
             .setCategory(Notification.CATEGORY_STOPWATCH)
 
@@ -130,12 +117,13 @@ object TimerNotificationManager {
         builder.addAction(
             Notification.Action.Builder(
                 null,
-                "Reset",
+                "Stop",
                 resetPendingIntent
             ).build()
         )
 
         nm.notify(RUNNING_NOTIFICATION_ID, builder.build())
+        TimerOverlayService.sync(ctx, hasRunning = runningTimers.isNotEmpty())
     }
 
     fun cancelRunningNotification(ctx: Context) {

@@ -54,7 +54,7 @@ Sankalpam is designed to keep your commitments clear and manageable through stru
 
 ### Prerequisites
 * Android Studio (Ladybug / Koala / Meerkat or newer recommended)
-* JDK 17
+* JDK 25
 * Android SDK (API 35+ target, minimum API 26 / Android 8.0)
 
 ### Opening & Building in Android Studio

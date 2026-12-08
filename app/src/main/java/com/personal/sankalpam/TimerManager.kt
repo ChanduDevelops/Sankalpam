@@ -36,12 +36,10 @@ class TimerManager private constructor(private val appContext: Context) {
 
         // Recalculate any timers that were running when app was closed
         val now = System.currentTimeMillis()
-        var anyFinished = false
         val restored = _timers.value.map { timer ->
             if (timer.isRunning) {
                 val remaining = maxOf(0L, (timer.endTimestamp - now + 999) / 1000)
                 if (remaining == 0L) {
-                    anyFinished = true
                     timer.copy(
                         remainingSeconds = 0,
                         isRunning = false,
@@ -53,20 +51,57 @@ class TimerManager private constructor(private val appContext: Context) {
                 }
             } else timer
         }
-        _timers.value = restored
-        if (anyFinished) {
-            TimerSoundManager.startAlarm(appContext, "")
+        if (restored != _timers.value) {
+            _timers.value = restored
+            commit(restored)
         }
         startTickerIfNeeded()
         TimerNotificationManager.updateRunningNotification(appContext, restored)
     }
 
+    fun markTimerExpired(id: Long) {
+        val now = System.currentTimeMillis()
+        val next = _timers.value.map {
+            if (it.id == id && it.isRunning) {
+                it.copy(
+                    remainingSeconds = 0,
+                    isRunning = false,
+                    isFinished = true,
+                    finishedAt = it.finishedAt ?: now
+                )
+            } else it
+        }
+        _timers.value = next
+        commit(next)
+        startTickerIfNeeded()
+        TimerNotificationManager.updateRunningNotification(appContext, next)
+    }
+
+    fun dismissAllFinishedTimers() {
+        TimerSoundManager.stopAlarm(appContext)
+        val now = System.currentTimeMillis()
+        val next = _timers.value.map {
+            if (it.isFinished || (it.isRunning && it.endTimestamp <= now)) {
+                it.copy(
+                    remainingSeconds = it.totalDurationSeconds,
+                    isRunning = false,
+                    isFinished = false,
+                    endTimestamp = 0L,
+                    finishedAt = it.finishedAt ?: now
+                )
+            } else it
+        }
+        _timers.value = next
+        commit(next)
+        TimerNotificationManager.updateRunningNotification(appContext, next)
+    }
+
     /**
-     * Deletes finished or dismissed timers older than 24 hours, unless pinned.
+     * Deletes finished or dismissed timers older than 1 week, unless pinned.
      */
     fun cleanupExpiredCompletedTimers() {
         val now = System.currentTimeMillis()
-        val twentyFourHours = 24 * 60 * 60 * 1000L
+        val twentyFourHours = 7 * 24 * 60 * 60 * 1000L
         val filtered = _timers.value.filterNot { timer ->
             !timer.isRunning && !timer.isPinned && timer.finishedAt != null && (now - timer.finishedAt >= twentyFourHours)
         }

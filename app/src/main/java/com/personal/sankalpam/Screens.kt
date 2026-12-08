@@ -2,6 +2,19 @@
 
 package com.personal.sankalpam
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -124,7 +137,8 @@ fun HomeScreen(
     var creatingGeneralReminder by remember { mutableStateOf(false) }
     var creatingWeeklyTodo by remember { mutableStateOf(false) }
     var creatingMonthlyTodo by remember { mutableStateOf(false) }
-    var creatingNoteOrTodo by remember { mutableStateOf(false) }
+    var creatingRegularTodo by remember { mutableStateOf(false) }
+    var creatingNote by remember { mutableStateOf(false) }
     var creatingTimer by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -181,13 +195,24 @@ fun HomeScreen(
                     )
                 }
                 1 -> {
-                    // Notes destination
-                    ExtendedFloatingActionButton(
-                        onClick = { creatingNoteOrTodo = true },
-                        shape = RoundedCornerShape(30.dp),
-                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                        text = { Text("New") },
-                    )
+                    // Notes destination: stacked Todo and Note buttons
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ExtendedFloatingActionButton(
+                            onClick = { creatingRegularTodo = true },
+                            shape = RoundedCornerShape(30.dp),
+                            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                            text = { Text("Todo") },
+                        )
+                        ExtendedFloatingActionButton(
+                            onClick = { creatingNote = true },
+                            shape = RoundedCornerShape(30.dp),
+                            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                            text = { Text("Note") },
+                        )
+                    }
                 }
                 2 -> {
                     // Timers destination
@@ -309,17 +334,31 @@ fun HomeScreen(
     }
 
     // 5. Creating Note / To-do in Notes tab
-    if (creatingNoteOrTodo) {
+    // 5. Creating To-do or Note in Notes tab
+    if (creatingRegularTodo) {
+        EditorSheet(
+            initial = null,
+            type = TodoType.REGULAR,
+            startAsNote = false,
+            onSave = { title, details, isNote, reminderTime ->
+                repo?.add(title, TodoType.REGULAR, details, isNote, reminderTime)
+                creatingRegularTodo = false
+            },
+            onDelete = null,
+            onDismiss = { creatingRegularTodo = false },
+        )
+    }
+    if (creatingNote) {
         EditorSheet(
             initial = null,
             type = TodoType.REGULAR,
             startAsNote = true,
             onSave = { title, details, isNote, reminderTime ->
                 repo?.add(title, TodoType.REGULAR, details, isNote, reminderTime)
-                creatingNoteOrTodo = false
+                creatingNote = false
             },
             onDelete = null,
-            onDismiss = { creatingNoteOrTodo = false },
+            onDismiss = { creatingNote = false },
         )
     }
 
@@ -540,11 +579,13 @@ fun TimersScreen(
     timerManager: TimerManager? = null,
 ) {
     var timerToDelete by remember { mutableStateOf<TimerItem?>(null) }
+    val pinned = timers.filter { it.isPinned }
+    val unpinned = timers.filter { !it.isPinned }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (timers.isEmpty()) {
             item(key = "empty") {
@@ -552,49 +593,143 @@ fun TimersScreen(
             }
         }
 
-        items(timers, key = { it.id }) { timer ->
-            SwipeableTimerCard(
-                timer = timer,
-                onStart = { timerManager?.startTimer(it) },
-                onPause = { timerManager?.pauseTimer(it) },
-                onReset = { timerManager?.resetTimer(it) },
-                onRequestDelete = { timerToDelete = it },
-                onDismiss = { timerManager?.dismissFinishedTimer(it) },
-                onTogglePin = { timerManager?.togglePinTimer(it) },
-            )
+        if (pinned.isNotEmpty()) {
+            item(key = "pinned_header") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.PushPin,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        "PINNED",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(pinned, key = { it.id }) { timer ->
+                SwipeableTimerCard(
+                    timer = timer,
+                    onStart = { timerManager?.startTimer(it) },
+                    onPause = { timerManager?.pauseTimer(it) },
+                    onReset = { timerManager?.resetTimer(it) },
+                    onRequestDelete = { timerToDelete = it },
+                    onDismiss = { timerManager?.dismissFinishedTimer(it) },
+                    onTogglePin = { timerManager?.togglePinTimer(it) },
+                )
+            }
+        }
+
+        if (unpinned.isNotEmpty()) {
+            item(key = "timers_header") {
+                Text(
+                    "TIMERS",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = if (pinned.isNotEmpty()) 8.dp else 4.dp, bottom = 2.dp),
+                )
+            }
+            items(unpinned, key = { it.id }) { timer ->
+                SwipeableTimerCard(
+                    timer = timer,
+                    onStart = { timerManager?.startTimer(it) },
+                    onPause = { timerManager?.pauseTimer(it) },
+                    onReset = { timerManager?.resetTimer(it) },
+                    onRequestDelete = { timerToDelete = it },
+                    onDismiss = { timerManager?.dismissFinishedTimer(it) },
+                    onTogglePin = { timerManager?.togglePinTimer(it) },
+                )
+            }
         }
     }
 
-    // Confirmation dialog before deleting timer
+    // Bottom sheet confirmation before deleting timer
     timerToDelete?.let { timer ->
-        AlertDialog(
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val displayName = timer.label.ifBlank { "Timer" }
+        val durationText = formatDurationSeconds(timer.totalDurationSeconds)
+
+        ModalBottomSheet(
             onDismissRequest = { timerToDelete = null },
-            title = { Text("Delete timer?") },
-            text = {
-                Text(
-                    if (timer.label.isNotBlank()) "Are you sure you want to delete \"${timer.label}\"?"
-                    else "Are you sure you want to delete this timer?"
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        timerManager?.deleteTimer(timer.id)
-                        timerToDelete = null
-                    }
+            sheetState = sheetState,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 24.dp)
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Outlined.Delete,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { timerToDelete = null }) {
-                    Text("Cancel")
+
+                Text(
+                    "Delete \"$displayName\"?",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+
+                Text(
+                    "This $durationText timer will be removed. You can't undo this.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { timerToDelete = null },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        onClick = {
+                            timerManager?.deleteTimer(timer.id)
+                            timerToDelete = null
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    ) {
+                        Text("Delete")
+                    }
                 }
             }
-        )
+        }
     }
 }
-
 // -------------------------------------------------------------
 // COMPOSE PREVIEWS FOR ANDROID STUDIO DESIGN PANEL
 // -------------------------------------------------------------

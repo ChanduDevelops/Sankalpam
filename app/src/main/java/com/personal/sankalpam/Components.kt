@@ -448,14 +448,15 @@ fun NoteCard(todo: Todo, onEdit: (Todo) -> Unit, modifier: Modifier = Modifier) 
         onClick = { onEdit(todo) },
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = scheme.secondaryContainer),
+        colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerHigh),
+//        border = BorderStroke(1.5.dp, scheme.primary),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 todo.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = scheme.onSecondaryContainer,
+                color = scheme.onSurface,
             )
             if (todo.details.isNotBlank()) {
                 Text(
@@ -463,13 +464,12 @@ fun NoteCard(todo: Todo, onEdit: (Todo) -> Unit, modifier: Modifier = Modifier) 
                     maxLines = 6,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSecondaryContainer,
+                    color = scheme.onSurfaceVariant,
                 )
             }
         }
     }
 }
-
 /**
  * Swipeable Timer Card supporting:
  * - Swipe left-to-right (StartToEnd): Pins/Unpins timer (pinned timers don't auto-delete after 12 hrs).
@@ -492,11 +492,11 @@ fun SwipeableTimerCard(
             when (value) {
                 SwipeToDismissBoxValue.StartToEnd -> {
                     onTogglePin(timer.id)
-                    false // snap back
+                    false
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
                     onRequestDelete(timer)
-                    false // snap back and open confirmation dialog
+                    false
                 }
                 SwipeToDismissBoxValue.Settled -> false
             }
@@ -510,8 +510,8 @@ fun SwipeableTimerCard(
             val direction = dismissState.dismissDirection
             val color by animateColorAsState(
                 targetValue = when (dismissState.targetValue) {
-                    SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primaryContainer
-                    SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.errorContainer
+                    SwipeToDismissBoxValue.StartToEnd -> Color(0xFFEFC050) // Amber Pin
+                    SwipeToDismissBoxValue.EndToStart -> Color(0xFFEA8A80) // Coral Delete
                     else -> Color.Transparent
                 },
                 label = "swipeBg"
@@ -524,7 +524,7 @@ fun SwipeableTimerCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(color)
                     .padding(horizontal = 24.dp),
                 contentAlignment = alignment,
@@ -534,29 +534,29 @@ fun SwipeableTimerCard(
                         Icon(
                             if (timer.isPinned) Icons.Outlined.PushPin else Icons.Filled.PushPin,
                             contentDescription = "Pin",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(24.dp),
+                            tint = Color(0xFF2B2100),
+                            modifier = Modifier.size(20.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             if (timer.isPinned) "Unpin" else "Pin",
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF2B2100),
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 } else if (direction == SwipeToDismissBoxValue.EndToStart) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "Delete",
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF3B0907),
+                            fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.width(8.dp))
                         Icon(
                             Icons.Outlined.Delete,
                             contentDescription = "Delete",
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(24.dp),
+                            tint = Color(0xFF3B0907),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -568,37 +568,21 @@ fun SwipeableTimerCard(
             onStart = onStart,
             onPause = onPause,
             onReset = onReset,
-            onRequestDelete = onRequestDelete,
             onDismiss = onDismiss,
-            onTogglePin = onTogglePin,
         )
     }
 }
 
-/**
- * Hand-drawn Timer Card implementation:
- * - Rounded rectangle card
- * - Left:
- *   - Label text ("Timer (if no label)") + Pin badge
- *   - Primary pill button: Start / Pause / Dismiss
- *   - Secondary row: Reset button (YouTube Replay icon) + Delete icon button (YouTube Delete icon)
- * - Right:
- *   - Circular Countdown Ring ("A")
- *   - Time countdown (e.g. 05:00) with "mm ss" or "hh (if hours)"
- */
 @Composable
 fun TimerCard(
     timer: TimerItem,
     onStart: (Long) -> Unit,
     onPause: (Long) -> Unit,
     onReset: (Long) -> Unit,
-    onRequestDelete: (TimerItem) -> Unit,
     onDismiss: (Long) -> Unit,
-    onTogglePin: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-
     val hrs = timer.remainingSeconds / 3600
     val mins = (timer.remainingSeconds % 3600) / 60
     val secs = timer.remainingSeconds % 60
@@ -607,11 +591,10 @@ fun TimerCard(
     } else {
         String.format(Locale.getDefault(), "%02d:%02d", mins, secs)
     }
-    val timeSubLabel = if (hrs > 0) "hh mm ss" else "mm ss"
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (timer.isFinished) scheme.errorContainer else scheme.surfaceContainerHigh,
         ),
@@ -619,161 +602,109 @@ fun TimerCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // LEFT COLUMN (Label, Start/Pause/Dismiss pill, Reset & Delete buttons)
+            // Left: Label + Big countdown
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                // Label + Pin icon
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = timer.label.ifBlank { "Timer" },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (timer.isFinished) scheme.onErrorContainer else scheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (timer.isPinned) {
-                        Icon(
-                            Icons.Filled.PushPin,
-                            contentDescription = "Pinned",
-                            tint = if (timer.isFinished) scheme.onErrorContainer else scheme.primary,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clickable { onTogglePin(timer.id) },
-                        )
-                    }
-                }
-
-                // Primary pill button: Start / Pause / Dismiss (sketch: "Start/dismiss")
-                if (timer.isFinished) {
-                    Button(
-                        onClick = { onDismiss(timer.id) },
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = scheme.error),
-                    ) {
-                        Icon(Icons.Outlined.Check, contentDescription = "Dismiss", modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Dismiss")
-                    }
-                } else if (timer.isRunning) {
-                    FilledTonalButton(
-                        onClick = { onPause(timer.id) },
-                        shape = RoundedCornerShape(50),
-                    ) {
-                        Icon(Icons.Outlined.Pause, contentDescription = "Pause", modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Pause")
-                    }
-                } else {
-                    Button(
-                        onClick = { onStart(timer.id) },
-                        shape = RoundedCornerShape(50),
-                    ) {
-                        Icon(Icons.Outlined.PlayArrow, contentDescription = "Start", modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Start")
-                    }
-                }
-
-                // Bottom row: "Reset" pill button + "del" icon button
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilledTonalButton(
-                        onClick = { onReset(timer.id) },
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    ) {
-                        Icon(Icons.Outlined.Replay, contentDescription = "Reset", modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Reset")
-                    }
-
-                    IconButton(
-                        onClick = { onRequestDelete(timer) },
-                    ) {
-                        Icon(
-                            Icons.Outlined.Delete,
-                            contentDescription = "Delete",
-                            tint = if (timer.isFinished) scheme.onErrorContainer else scheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                Text(
+                    text = timer.label.ifBlank { "Timer" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (timer.isFinished) scheme.onErrorContainer else scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = timeFormatted,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = if (timer.isFinished) scheme.error else scheme.onSurface,
+                )
             }
 
-            Spacer(Modifier.width(16.dp))
-
-            // RIGHT COLUMN: Circular Countdown Progress Ring (labeled "A" in sketch)
-            Box(
-                modifier = Modifier.size(126.dp),
-                contentAlignment = Alignment.Center,
+            // Right: Reset icon + Clockwise ring around Play/Pause/Check button
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val ringColor = if (timer.isFinished) scheme.error else scheme.primary
-                val trackColor = if (timer.isFinished) scheme.error.copy(alpha = 0.2f) else scheme.surfaceContainerHighest
-
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val strokeWidth = 8.dp.toPx()
-                    val diameter = size.minDimension - strokeWidth
-                    val topLeft = Offset(strokeWidth / 2, strokeWidth / 2)
-                    val arcSize = Size(diameter, diameter)
-
-                    // Background track ring
-                    drawArc(
-                        color = trackColor,
-                        startAngle = 0f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                IconButton(onClick = { onReset(timer.id) }) {
+                    Icon(
+                        Icons.Outlined.Replay,
+                        contentDescription = "Reset",
+                        tint = if (timer.isFinished) scheme.onErrorContainer else scheme.onSurfaceVariant,
                     )
+                }
 
-                    // Foreground countdown progress arc
+                Box(
+                    modifier = Modifier.size(56.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val ringColor = if (timer.isFinished) scheme.error else scheme.primary
+                    val trackColor = if (timer.isFinished) scheme.error.copy(alpha = 0.2f) else scheme.surfaceContainerHighest
                     val sweep = if (timer.totalDurationSeconds > 0) {
                         (timer.remainingSeconds.toFloat() / timer.totalDurationSeconds.toFloat()) * 360f
                     } else 0f
 
-                    drawArc(
-                        color = ringColor,
-                        startAngle = -90f,
-                        sweepAngle = sweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                    )
-                }
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokeWidth = 4.dp.toPx()
+                        val diameter = size.minDimension - strokeWidth
+                        val topLeft = Offset(strokeWidth / 2, strokeWidth / 2)
+                        val arcSize = Size(diameter, diameter)
 
-                // Time countdown text in center of ring
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = timeFormatted,
-                        style = (if (hrs > 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall).copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = if (timer.isFinished) scheme.error else scheme.onSurface,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = timeSubLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (timer.isFinished) scheme.onErrorContainer else scheme.onSurfaceVariant,
-                        fontSize = 10.sp,
-                    )
+                        drawArc(
+                            color = trackColor,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                        )
+                        drawArc(
+                            color = ringColor,
+                            startAngle = -90f,
+                            sweepAngle = -sweep, // Clockwise countdown
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                        )
+                    }
+
+                    Surface(
+                        onClick = {
+                            when {
+                                timer.isFinished -> onDismiss(timer.id)
+                                timer.isRunning -> onPause(timer.id)
+                                else -> onStart(timer.id)
+                            }
+                        },
+                        modifier = Modifier.size(42.dp),
+                        shape = CircleShape,
+                        color = if (timer.isFinished) scheme.error else scheme.primary,
+                        contentColor = if (timer.isFinished) scheme.onError else scheme.onPrimary,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = when {
+                                    timer.isFinished -> Icons.Outlined.Check
+                                    timer.isRunning -> Icons.Outlined.Pause
+                                    else -> Icons.Outlined.PlayArrow
+                                },
+                                contentDescription = when {
+                                    timer.isFinished -> "Dismiss"
+                                    timer.isRunning -> "Pause"
+                                    else -> "Start"
+                                },
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -830,7 +761,7 @@ fun EditorSheet(
                 fontWeight = FontWeight.SemiBold,
             )
 
-            if (type == TodoType.REGULAR) {
+            if (type == TodoType.REGULAR && initial != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !isNote, onClick = { isNote = false }, label = { Text("To-do") })
                     FilterChip(selected = isNote, onClick = { isNote = true }, label = { Text("Note") })
@@ -1495,9 +1426,7 @@ private fun TimerCardRunningPreview() {
                 onStart = {},
                 onPause = {},
                 onReset = {},
-                onRequestDelete = {},
                 onDismiss = {},
-                onTogglePin = {},
             )
         }
     }
@@ -1520,9 +1449,7 @@ private fun TimerCardFinishedPreview() {
                 onStart = {},
                 onPause = {},
                 onReset = {},
-                onRequestDelete = {},
                 onDismiss = {},
-                onTogglePin = {},
             )
         }
     }

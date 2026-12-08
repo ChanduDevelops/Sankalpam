@@ -38,6 +38,49 @@ enum class ReminderKind(
 }
 
 object Prefs {
+    // --- Live Alert Preferences ---
+
+    fun isLivePillEnabled(ctx: Context): Boolean =
+        sp(ctx).getBoolean("live_pill_enabled", true)
+
+    fun setLivePillEnabled(ctx: Context, enabled: Boolean) {
+        sp(ctx).edit().putBoolean("live_pill_enabled", enabled).apply()
+    }
+
+    fun isLivePillPreview(ctx: Context): Boolean =
+        sp(ctx).getBoolean("live_pill_preview", false)
+
+    fun setLivePillPreview(ctx: Context, preview: Boolean) {
+        sp(ctx).edit().putBoolean("live_pill_preview", preview).apply()
+    }
+
+    fun getPillWidthDp(ctx: Context): Float =
+        sp(ctx).getFloat("pill_width_dp", 128f)
+
+    fun setPillWidthDp(ctx: Context, widthDp: Float) {
+        sp(ctx).edit().putFloat("pill_width_dp", widthDp).apply()
+    }
+
+    fun getPillHeightDp(ctx: Context): Float =
+        sp(ctx).getFloat("pill_height_dp", 28f)
+
+    fun setPillHeightDp(ctx: Context, heightDp: Float) {
+        sp(ctx).edit().putFloat("pill_height_dp", heightDp).apply()
+    }
+
+    fun getPillOffsetX(ctx: Context): Float =
+        sp(ctx).getFloat("pill_offset_x", 0f)
+
+    fun setPillOffsetX(ctx: Context, xDp: Float) {
+        sp(ctx).edit().putFloat("pill_offset_x", xDp).apply()
+    }
+
+    fun getPillOffsetY(ctx: Context): Float =
+        sp(ctx).getFloat("pill_offset_y", 10f)
+
+    fun setPillOffsetY(ctx: Context, yDp: Float) {
+        sp(ctx).edit().putFloat("pill_offset_y", yDp).apply()
+    }
     private fun sp(ctx: Context) = ctx.getSharedPreferences("sankalpam", Context.MODE_PRIVATE)
 
     fun time(ctx: Context, kind: ReminderKind): LocalTime {
@@ -368,12 +411,14 @@ class ReminderReceiver : BroadcastReceiver() {
                 }
             }
             TimerManager.ACTION_TIMER_EXPIRED -> {
+                val timerId = intent.getLongExtra("timer_id", -1L)
                 val label = intent.getStringExtra("timer_label") ?: ""
+                if (timerId != -1L) TimerManager.get(context).markTimerExpired(timerId)
                 TimerNotificationManager.cancelRunningNotification(context)
                 TimerSoundManager.startAlarm(context, label)
             }
             TimerSoundManager.ACTION_DISMISS_TIMER -> {
-                TimerSoundManager.stopAlarm(context)
+                TimerManager.get(context).dismissAllFinishedTimers()
             }
             TimerNotificationManager.ACTION_PAUSE_TIMER -> {
                 val timerId = intent.getLongExtra("timer_id", -1L)
@@ -381,6 +426,7 @@ class ReminderReceiver : BroadcastReceiver() {
             }
             TimerNotificationManager.ACTION_RESET_TIMER -> {
                 val timerId = intent.getLongExtra("timer_id", -1L)
+                TimerSoundManager.stopAlarm(context)
                 if (timerId != -1L) TimerManager.get(context).resetTimer(timerId)
             }
             Scheduler.ACTION -> {
